@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "checked_on": "2026-12-06",
+  "clients": {
+    "claude-code": {
+      "version": "2.1.296",
+      "no_mcp": "claude -p --strict-mcp-config",
+      "read_only": "--allowedTools Read Grep Glob --disallowedTools Bash Write Edit WebFetch WebSearch",
+      "quota": {
+        "how": "Herdr subscription-usage mod",
+        "verified": false
+      },
+      "configs": [
+        {
+          "model": "claude-opus-5-5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "roles": [
+            "candidate:design-review",
+            "candidate:lead"
+          ]
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "roles": [
+            "candidate:small-edit"
+          ]
+        }
+      ],
+      "context": {
+        "windows": {
+          "claude-opus-5-5": 1000000,
+          "claude-sonnet-5-5": 1000000
+        },
+        "auto_compact": "on 1M models the auto-compact window defaults to 400k (fires about 367k); the session goes on after it",
+        "usage": "statusline JSON context_window.used_percentage and total_input_tokens; mods: $.session.usage().context (tokens, window, percent)",
+        "percent_of": "the model window up to 2.1.335; the auto-compact window from 2.1.336",
+        "hooks": "PreCompact (stdout = summary instructions), PostCompact, SessionStart matcher compact; mods: session.compact (trigger manual, auto, plugin, precompute)",
+        "verified": "2026-12-09, docs and the 2.1.296 mod API"
+      }
+    },
+    "devin": {
+      "version": "3000.16.11",
+      "no_mcp": ".devin/mcp_config.local.json with every user server disabled; .devin/ in .git/info/exclude",
+      "read_only": "devin -p --permission-mode normal",
+      "write_in_workspace": "devin -p --permission-mode accept-edits",
+      "quota": {
+        "how": "per-token tariff from `devin models`; free models listed as Free",
+        "verified": true
+      },
+      "configs": [
+        {
+          "model": "swe-2-1-medium",
+          "tariff": {
+            "value": "Free",
+            "source": "devin models",
+            "date": "2026-12-06",
+            "note": "Cognition: free until 2026-12-08"
+          },
+          "roles": [
+            "candidate:lead-handoff",
+            "candidate:small-edit"
+          ]
+        },
+        {
+          "model": "swe-2-1-high",
+          "tariff": {
+            "value": "Free",
+            "source": "devin models",
+            "date": "2026-12-06",
+            "note": "Cognition: free until 2026-12-08"
+          },
+          "roles": [
+            "candidate:small-edit"
+          ]
+        },
+        {
+          "model": "glm-5-3-flash-high",
+          "roles": [
+            "candidate:small-edit"
+          ]
+        },
+        {
+          "model": "gpt-6-luna",
+          "roles": [
+            "candidate:small-edit"
+          ]
+        },
+        {
+          "model": "gemini-4-neon-medium",
+          "roles": [
+            "candidate:code-review"
+          ]
+        },
+        {
+          "model": "claude-fable-5-2-high",
+          "tariff": {
+            "value": "$8/M in, $0.2/M cached, $40/M out",
+            "source": "devin models",
+            "date": "2026-12-06"
+          },
+          "roles": [
+            "candidate:design-review"
+          ]
+        },
+        {
+          "model": "gpt-6-2-astra-high",
+          "tariff": {
+            "value": "$8/M in, $0.4/M cached, $40/M out",
+            "source": "devin models",
+            "date": "2026-12-06"
+          },
+          "roles": [
+            "candidate:design-review"
+          ]
+        }
+      ],
+      "context": {
+        "windows": {
+          "swe-2-1": 262000
+        },
+        "auto_compact": "agent.compaction_threshold_tokens",
+        "usage": "TUI header; /handoff writes a summary, /pickup resumes it",
+        "verified": "2026-12-09, docs"
+      }
+    },
+    "antigravity": {
+      "version": "1.5.25",
+      "no_mcp": "MCP schemas load; headless calls outside the permissions allow list are denied",
+      "read_only": "agy -p --settings '{\"permissions\":{\"allow\":[\"read_file(*)\",\"list_dir(*)\",\"grep_search(*)\",\"find_by_name(*)\"]}}'",
+      "quota": {
+        "how": "agy usage",
+        "verified": true,
+        "note": "Gemini Plus: one Hydrogen High design review used 18% of the weekly limit"
+      },
+      "configs": [
+        {
+          "model": "gemini-4-hydrogen-medium",
+          "roles": [
+            "candidate:small-edit"
+          ]
+        },
+        {
+          "model": "gemini-4-hydrogen-high",
+          "roles": [
+            "candidate:design-review"
+          ]
+        }
+      ],
+      "context": {
+        "auto_compact": "automatic, no documented threshold; /compact is not scriptable (agy issue #1442)",
+        "usage": "none documented",
+        "verified": "2026-12-09, docs"
+      }
+    },
+    "codex": {
+      "version": "0.174.0",
+      "accounts": [
+        "work",
+        "personal"
+      ],
+      "no_mcp": "codex exec --ignore-user-config --disable apps --disable plugins; verify by asking the model to list its tool names (built-in tools only); codex mcp list is not a check (ignores --ignore-user-config)",
+      "read_only": "-s read-only -c 'approval_policy=\"never\"' -c 'windows.sandbox=\"elevated\"'",
+      "quota": {
+        "how": "codex app-server request account/rateLimits/read: 5-hour and weekly windows, percent used (the Herdr subscription-usage mod uses the same request)",
+        "verified": true,
+        "checked_on": "2026-12-06"
+      },
+      "configs": [
+        {
+          "model": "gpt-6.2-sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "roles": [
+            "candidate:lead",
+            "candidate:small-edit"
+          ]
+        },
+        {
+          "model": "gpt-6.2-astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "roles": [
+            "candidate:design-review",
+            "candidate:code-review"
+          ]
+        }
+      ],
+      "accounts_note": "work = corporate team plan in ~/.codex (default); personal = second account via CODEX_HOME (Herdr subscription-usage profile directory Codex-Account2)",
+      "context": {
+        "windows": {
+          "gpt-6.2-sol": 500000,
+          "gpt-6-luna": 272000
+        },
+        "auto_compact": "about 90% of the window; model_auto_compact_token_limit can only lower it",
+        "usage": "codex exec --json: turn.completed.usage",
+        "verified": "2026-12-09, docs"
+      }
+    }
+  }
+}
