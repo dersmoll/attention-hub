@@ -1,7 +1,7 @@
 {
   "project": "attention-hub",
-  "version": "0.6.1",
-  "source_sha": "a8ca46e8b3efde1707b54962926fa30d8c027a87",
+  "version": "0.6.2",
+  "source_sha": "eef10acdaccc7bb1f0fd2ad1b1dfc1a76f2f6017",
   "source_url": "https://github.com/dersmoll/agent-harness.git",
   "adapters": [
     "herdr",
@@ -25,10 +25,10 @@
     "core/templates/phase.md": "3eab9a78c797e746c9d3908f1198d523b94c532a8669a6c2a6a8d6076e1315f6",
     "core/templates/plan.md": "4a90116c893b2047ab2353a84ce9902c74a58e305c5965f9782c0fa6e0121518",
     "core/templates/report.md": "507ba23377d3e454b3e8497142b85d7d1ee16312fdb8138084656efb6b872fbc",
-    "registry/ROUTING.md": "7cd9061abd4f07fc2cc03ba9b6495f7026ca2bf77425ddcf52fe4cd0e96df49d",
+    "registry/ROUTING.md": "361d0077df4c23317b7cce6617aefdab139631ed942e253558f9fa97cc28bd62",
     "registry/add-run.mjs": "42d8def6829b90bb2fd40d6dabde601f22bff5fe9012eef8eb3996c07fb97047",
-    "registry/catalog.json": "7bfea42d28893d1721a6542660bc70c498f17ed6b98086967b95e783a38450c1",
-    "registry/recommendations.md": "0cb05b52e57115833eeb10ed1220cf2792769e9eb664e65af42622a9e0546096",
+    "registry/catalog.json": "89e03be9c1fc238d126d801f97f49465c08844e8a2e3b58ec67b9471172f306f",
+    "registry/recommendations.md": "52a84d246381302b9baaac34e21aad6a0e9e8ea1123776933f7bc0ac161c89bc",
     "registry/schema.mjs": "aef590ceea0bbb428a2008700e6ee98da428fd89981d5ab609b0309a8d242d50",
     "scripts/doctor.mjs": "8acb5287347cd18dfaa1f4a331249a0a8e7573789b4031038f0886b346be4535",
     "scripts/herdr/doctor-configs.mjs": "285dafaa2e18c4c5275595aff477b3d271f9c1f8bc62438d36f01d08d2ae43ad",
