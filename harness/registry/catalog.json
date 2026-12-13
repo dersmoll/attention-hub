@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "checked_on": "2026-12-06",
+  "checked_on": "2026-12-13",
   "clients": {
     "claude-code": {
       "version": "2.1.296",
@@ -169,7 +169,8 @@
       "quota": {
         "how": "codex app-server request account/rateLimits/read: 5-hour and weekly windows, percent used (the Herdr subscription-usage mod uses the same request)",
         "verified": true,
-        "checked_on": "2026-12-06"
+        "checked_on": "2026-12-13",
+        "logs": "each session log (sessions/YYYY/MM/DD/rollout-*.jsonl under the account's CODEX_HOME) carries rate_limits in token_count events: primary = 5-hour window, secondary = week, used_percent and plan_type; the last event is the latest reading"
       },
       "configs": [
         {
@@ -185,6 +186,22 @@
           ]
         },
         {
+          "model": "gpt-6.3-astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "default_effort": "medium",
+          "roles": [
+            "candidate:design-review",
+            "candidate:code-review",
+            "candidate:planning"
+          ],
+          "note": "premium, chosen per run; medium is the vendor-recommended level (the local Codex model cache lists low as the client default, so pass the effort explicitly); quota cost not measured yet"
+        },
+        {
           "model": "gpt-6.2-astra",
           "efforts": [
             "low",
@@ -192,16 +209,19 @@
             "high"
           ],
           "roles": [
-            "candidate:design-review",
-            "candidate:code-review"
-          ]
+            "reserve:design-review",
+            "reserve:code-review"
+          ],
+          "note": "superseded by gpt-6.3-astra; 2026-12-11…13 a High review-sized run took 33–58 % of the 5-hour window"
         }
       ],
-      "accounts_note": "work = corporate team plan in ~/.codex (default); personal = second account via CODEX_HOME (Herdr subscription-usage profile directory Codex-Account2)",
+      "accounts_note": "work = Team plan, personal = Plus plan; the owner switches the active account from time to time (Orca keeps its Codex accounts under %APPDATA%/orca/codex-accounts/<id>/home, the plain client uses ~/.codex). Read plan_type in the quota reading to see which account a session ran on.",
       "context": {
         "windows": {
           "gpt-6.2-sol": 500000,
-          "gpt-6-luna": 272000
+          "gpt-6-luna": 272000,
+          "gpt-6.3-astra": 272000,
+          "gpt-6.2-astra": 258400
         },
         "auto_compact": "about 90% of the window; model_auto_compact_token_limit can only lower it",
         "usage": "codex exec --json: turn.completed.usage",
