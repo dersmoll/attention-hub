@@ -118,6 +118,26 @@ export async function runDoctor({ projectRoot, configs = [], home = os.homedir()
   if (check.status === 0) add('ok', 'install-check: harness copy is clean');
   else add('warn', `install-check exit ${check.status}: run it for the file list`);
 
+  // A local-only install (a work repository) must stay out of the project's history.
+  const journal = typeof manifest.journal_dir === 'string' && manifest.journal_dir ? manifest.journal_dir.replace(/\/+$/u, '') : null;
+  if (manifest.local_only !== true && git(root, ['rev-parse', '--is-inside-work-tree']) === 'true') {
+    const trackedHarness = git(root, ['ls-files', '--', 'harness/harness.json']);
+    const ignored = spawnSync('git', ['check-ignore', '-q', '--', 'harness/harness.json'], { cwd: root, encoding: 'utf8' }).status === 0;
+    if (trackedHarness === '' && !ignored) add('warn', 'harness/ is neither tracked nor ignored by git: if this is a work repository, "local_only" may be missing from harness.json', 'rerun install with --local-only, or commit harness/ if the project shares it');
+  }
+  if (manifest.local_only === true) {
+    const problems = [];
+    const tracked = spawnSync('git', ['ls-files', '--', 'harness/', 'CLAUDE.local.md', ...(journal ? [`${journal}/`] : [])], { cwd: root, encoding: 'utf8' });
+    if (tracked.status !== 0) problems.push('cannot run git ls-files in the project');
+    else if (tracked.stdout.trim()) problems.push(`tracked in git: ${tracked.stdout.trim().split('\n').slice(0, 3).join(', ')}`);
+    for (const probe of ['harness/harness.json', 'CLAUDE.local.md', ...(journal ? [`${journal}/probe/run.json`] : [])]) {
+      const ignored = spawnSync('git', ['check-ignore', '-q', '--no-index', '--', probe], { cwd: root, encoding: 'utf8' });
+      if (ignored.status !== 0) problems.push(`not ignored by git: ${probe}`);
+    }
+    if (problems.length === 0) add('ok', `local only: harness/, CLAUDE.local.md${journal ? ` and ${journal}/` : ''} are untracked and excluded from git`);
+    else add('error', `local only, but the harness can reach the repository: ${problems.join('; ')}`, 'rerun install for this project (it restores info/exclude); untrack with git rm -r --cached -- harness CLAUDE.local.md');
+  }
+
   const stateDir = path.join(home, '.agent-harness');
   const source = readJson(path.join(stateDir, 'source.json'))?.path;
   if (!source) {

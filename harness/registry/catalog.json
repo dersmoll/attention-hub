@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "checked_on": "2026-12-13",
+  "checked_on": "2026-12-19",
   "clients": {
     "claude-code": {
       "version": "2.1.296",
       "no_mcp": "claude -p --strict-mcp-config",
       "read_only": "--allowedTools Read Grep Glob --disallowedTools Bash Write Edit WebFetch WebSearch",
       "quota": {
-        "how": "Herdr subscription-usage mod",
+        "how": "client status line (/usage) or the usage watcher (scripts/watch.mjs)",
         "verified": false
       },
       "configs": [
@@ -51,16 +51,17 @@
       "write_in_workspace": "devin -p --permission-mode accept-edits",
       "quota": {
         "how": "per-token tariff from `devin models`; free models listed as Free",
-        "verified": true
+        "verified": true,
+        "note": "Pro per-token allowance (daily and weekly) is not readable from the CLI (`devin models` shows tariffs only, no `usage` command); read it in the Devin web/desktop app settings"
       },
       "configs": [
         {
           "model": "swe-2-1-medium",
           "tariff": {
             "value": "Free",
-            "source": "devin models",
-            "date": "2026-12-06",
-            "note": "Cognition: free until 2026-12-08"
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "Free in Desktop and CLI on Pro/Max/Teams, no end date; Desktop/CLI trial plans: free until 2026-12-08, then $0.50/$2.50 per 1M (promo until 2027-01-30), list $2/$10 after; cloud preview available until 2027-01-04 (docs.devin.ai/desktop/models, read 2026-12-19)"
           },
           "roles": [
             "candidate:lead-handoff",
@@ -71,9 +72,9 @@
           "model": "swe-2-1-high",
           "tariff": {
             "value": "Free",
-            "source": "devin models",
-            "date": "2026-12-06",
-            "note": "Cognition: free until 2026-12-08"
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "Free in Desktop and CLI on Pro/Max/Teams, no end date; Desktop/CLI trial plans: free until 2026-12-08, then $0.50/$2.50 per 1M (promo until 2027-01-30), list $2/$10 after; cloud preview available until 2027-01-04 (docs.devin.ai/desktop/models, read 2026-12-19)"
           },
           "roles": [
             "candidate:small-edit"
@@ -83,26 +84,43 @@
           "model": "glm-5-3-flash-high",
           "roles": [
             "candidate:small-edit"
-          ]
+          ],
+          "tariff": {
+            "value": "$0.15/M in, $0.03/M cached, $0.5/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          }
         },
         {
           "model": "gpt-6-luna",
           "roles": [
             "candidate:small-edit"
-          ]
+          ],
+          "tariff": {
+            "value": "$0.1/M in, $0.01/M cached, $0.5/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "gpt-6-luna-<effort>"
+          }
         },
         {
           "model": "gemini-4-neon-medium",
           "roles": [
             "candidate:code-review"
-          ]
+          ],
+          "tariff": {
+            "value": "$3/M in, $0.15/M cached, $15/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          }
         },
         {
           "model": "claude-fable-5-2-high",
           "tariff": {
             "value": "$8/M in, $0.2/M cached, $40/M out",
-            "source": "devin models",
-            "date": "2026-12-06"
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "No promo; fast variants 2x. In Claude Code Fable 5.2 needs paid credits; available through Devin."
           },
           "roles": [
             "candidate:design-review"
@@ -112,12 +130,126 @@
           "model": "gpt-6-2-astra-high",
           "tariff": {
             "value": "$8/M in, $0.4/M cached, $40/M out",
-            "source": "devin models",
-            "date": "2026-12-06"
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "superseded by gpt-6-3-astra"
           },
           "roles": [
             "candidate:design-review"
           ]
+        },
+        {
+          "model": "gpt-6-3-astra-medium",
+          "tariff": {
+            "value": "$8/M in, $0.4/M cached, $40/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "premium; -priority variants 2x"
+          },
+          "roles": [
+            "candidate:code-review"
+          ]
+        },
+        {
+          "model": "deepseek-v4-1-flash-1214-high",
+          "tariff": {
+            "value": "$0.3/M in, $0.01/M cached, $1.2/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "new 2026-12-19 (successor of 1017, same price)"
+          },
+          "roles": [
+            "candidate:small-edit",
+            "candidate:long-run"
+          ]
+        },
+        {
+          "model": "deepseek-v4-1-flash-1017-high",
+          "tariff": {
+            "value": "$0.3/M in, $0.01/M cached, $1.2/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "roles": [
+            "candidate:small-edit",
+            "candidate:long-run"
+          ]
+        },
+        {
+          "model": "swe-2-flash-medium",
+          "tariff": {
+            "value": "Free",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "Free in Desktop and CLI on Pro/Max/Teams, no end date; list $0.10/$0.50 per 1M. Failed csv-export check in series 2."
+          },
+          "roles": [
+            "rejected:small-edit"
+          ]
+        },
+        {
+          "model": "gemini-helium-medium",
+          "tariff": {
+            "value": "$1.5/M in, $0.08/M cached, $7.5/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "new 2026-12-19, no runs"
+          },
+          "roles": []
+        },
+        {
+          "model": "gemini-3-8-flash-medium",
+          "tariff": {
+            "value": "$0.75/M in, $0.08/M cached, $3.75/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "intro price until 2026-12-31, then $1.5/$7.5 (same for gemini-3-7-flash)"
+          },
+          "roles": [
+            "candidate:small-edit"
+          ]
+        },
+        {
+          "model": "ergo-1-0-medium",
+          "tariff": {
+            "value": "$1/M in, $0.03/M cached, $3/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "no runs"
+          },
+          "roles": []
+        },
+        {
+          "model": "nemotron-3-5-super-medium",
+          "tariff": {
+            "value": "$0.2/M in, $0.04/M cached, $0.5/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "failed csv-export check in series 2"
+          },
+          "roles": [
+            "rejected:small-edit"
+          ]
+        },
+        {
+          "model": "kimi-k3-1-pro-max",
+          "tariff": {
+            "value": "$2/M in, $0.2/M cached, $10/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "no runs"
+          },
+          "roles": []
+        },
+        {
+          "model": "claude-sonnet-5-5-medium",
+          "tariff": {
+            "value": "$2/M in, $0.1/M cached, $10/M out",
+            "source": "devin models; https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19",
+            "note": "Devin-hosted Sonnet; no Devin runs"
+          },
+          "roles": []
         }
       ],
       "context": {
@@ -127,7 +259,136 @@
         "auto_compact": "agent.compaction_threshold_tokens",
         "usage": "TUI header; /handoff writes a summary, /pickup resumes it",
         "verified": "2026-12-09, docs"
-      }
+      },
+      "models_source": {
+        "url": "https://docs.devin.ai/desktop/models",
+        "date": "2026-12-19"
+      },
+      "families": [
+        {
+          "name": "SWE-2.1",
+          "tariff": {
+            "value": "Free (standard); Priority $0.5/$2.5 per 1M; Ultrafast $5/$25",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Free standard variants do not reduce Devin quota in Desktop/CLI on applicable plans (https://docs.devin.ai/desktop/accounts/quota, read 2026-12-19); priority and ultrafast variants are paid. Trial plans: free until 2026-12-08, promo $0.50/$2.50 until 2027-01-30, list $2/$10. Speed 60 tokens/s standard, 600 Ultrafast (Cognition, 2026-11-24)."
+        },
+        {
+          "name": "SWE-2",
+          "tariff": {
+            "value": "Free (standard); Priority $0.5/$2.5; Ultrafast $1/$5",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Free standard variants do not reduce Devin quota in Desktop/CLI on applicable plans (https://docs.devin.ai/desktop/accounts/quota, read 2026-12-19); priority and ultrafast variants are paid. Promo $0.50/$2.50 until 2026-12-31, then list $3/$15 on self-serve trial plans."
+        },
+        {
+          "name": "SWE-2 Flash",
+          "tariff": {
+            "value": "Free (standard); Priority $0.1/$0.5; Ultrafast $1/$5",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Free standard variants do not reduce Devin quota in Desktop/CLI on applicable plans (https://docs.devin.ai/desktop/accounts/quota, read 2026-12-19); priority and ultrafast variants are paid. 200 tokens/s (Cognition, 2026-11-24)."
+        },
+        {
+          "name": "Claude Fable 5.2",
+          "tariff": {
+            "value": "$8/$40 per 1M, cached $0.2; Fast variants $16/$80",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "No promo. In Claude Code Fable 5.2 needs paid credits; available through Devin."
+        },
+        {
+          "name": "Claude Sonnet 5.5",
+          "tariff": {
+            "value": "$2/$10, cached $0.1",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Devin-hosted; no Devin runs."
+        },
+        {
+          "name": "GPT-6.3 Astra",
+          "tariff": {
+            "value": "$8/$40, cached $0.4; Priority $16/$80",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Codex subscription is the primary route; Devin price shown for comparison."
+        },
+        {
+          "name": "GPT-5.6 Sol",
+          "tariff": {
+            "value": "$5/$30, cached $0.5",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Repriced from $4/$20 effective 2026-11-21 (Devin docs); fast mode 2x. No runs."
+        },
+        {
+          "name": "Gemini 4 Neon",
+          "tariff": {
+            "value": "$3/$15, cached $0.15",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          }
+        },
+        {
+          "name": "Gemini 4 Argon",
+          "tariff": {
+            "value": "$4/$20, cached $0.2",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Promo $2/$10 ended 2026-12-01 08:00 UTC."
+        },
+        {
+          "name": "Gemini 4 Hydrogen",
+          "tariff": {
+            "value": "$1.5/$7.5, cached $0.08",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          }
+        },
+        {
+          "name": "Gemini Helium",
+          "tariff": {
+            "value": "$1.5/$7.5, cached $0.08",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "New in the 2026-12-19 scan (FrontierCode changelog lists it 2026-12-18). No runs."
+        },
+        {
+          "name": "Gemini 3.7 Flash",
+          "tariff": {
+            "value": "$0.75/$3.75 intro until 2026-12-31, then $1.5/$7.5",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          }
+        },
+        {
+          "name": "Gemini 3.8 Flash",
+          "tariff": {
+            "value": "$0.75/$3.75 intro until 2026-12-31, then $1.5/$7.5",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "No runs."
+        },
+        {
+          "name": "DeepSeek V4.1 Flash",
+          "tariff": {
+            "value": "$0.3/$1.2, cached $0.01",
+            "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
+            "date": "2026-12-19"
+          },
+          "note": "Builds 1017 (has runs) and 1214 (new 2026-12-19, same price)."
+        }
+      ]
     },
     "antigravity": {
       "version": "1.5.25",
@@ -164,10 +425,10 @@
         "work",
         "personal"
       ],
-      "no_mcp": "codex exec --ignore-user-config --disable apps --disable plugins; verify by asking the model to list its tool names (built-in tools only); codex mcp list is not a check (ignores --ignore-user-config)",
+      "no_mcp": "codex exec --ignore-user-config --disable apps --disable plugins; verify by asking the model to list its tool names. Without --ignore-user-config: first run `codex --disable apps --disable plugins mcp list`, then add `-c mcp_servers.<name>.enabled=false` only for the names that list shows (unknown names were wrong in two projects)",
       "read_only": "-s read-only -c 'approval_policy=\"never\"' -c 'windows.sandbox=\"elevated\"'",
       "quota": {
-        "how": "codex app-server request account/rateLimits/read: 5-hour and weekly windows, percent used (the Herdr subscription-usage mod uses the same request)",
+        "how": "codex app-server request account/rateLimits/read: 5-hour and weekly windows, percent used",
         "verified": true,
         "checked_on": "2026-12-13",
         "logs": "each session log (sessions/YYYY/MM/DD/rollout-*.jsonl under the account's CODEX_HOME) carries rate_limits in token_count events: primary = 5-hour window, secondary = week, used_percent and plan_type; the last event is the latest reading"
