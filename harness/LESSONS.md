@@ -298,3 +298,102 @@ Claude Code · Fable 5.2 на підписці власника вимагає �
 **Source project:** HomeHub
 
 За годину між читанням і записом картки INV-135 сесія інвентаря додала зв'язок із другим ноутбуком, а запис властивості «Потребує уточнення» з пам'яті повернув застарілий текст. Перед update_properties робити свіжий fetch саме тієї сторінки й зіставляти зі зміненими зв'язками.
+
+
+### work-20261219-1 · Worktree removal followed a Windows junction
+
+**Source project:** a work project (local-only install)
+
+**Observation.** Temporary worktrees linked `node_modules` to the main checkout with a junction. `git worktree remove --force` deleted through the junction and emptied the main checkout's `node_modules`.
+
+**Apply.** [Branches and worktrees](core/README.md#branches-and-worktrees): list reparse points and remove the links before removing a worktree; workers install their own dependencies.
+
+
+### work-20261219-2 · Unremoved leftovers after merges cost the owner's trust in the plan
+
+**Source project:** a work project (local-only install)
+
+**Observation.** Over several sessions, merged work left ten worktrees, 35 local branches, about 1 GB of scratch files, an orphaned terminal and handoffs that contradicted the merged state. The owner stopped trusting the plans.
+
+**Apply.** [Common sense](core/COMMON_SENSE.md) "Clean up after the task": the lead cleans up in the same step as the merge and updates or retires stale handoffs.
+
+
+### work-20261219-3 · Read an expensive design source once and share the result on disk
+
+**Source project:** a work project (local-only install)
+
+**Observation.** Only some clients had the design connector, and every task read the design again. Calls for a whole frame's structure returned 140k to 1.5M characters, or nothing.
+
+**Apply.** One worker with the connector indexes the frames, crops screenshots locally and writes a spec per section; other briefs point at those files. A research brief first measures the output size of each candidate call on a small and a large sample. The domain details stay in the project.
+
+
+### work-20261219-4 · Sandboxed workers have no Git credentials
+
+**Source project:** a work project (local-only install)
+
+**Observation.** An HTTPS clone of a private repository failed in a sandboxed worker: the sandbox cannot reach the Git credential manager. The lead also needed the sandbox off for `git fetch` and `push` over HTTPS.
+
+**Apply.** The lead prepares a checkout the worker can read and passes the path ([brief template](core/templates/brief.md), "Working set").
+
+
+### work-20261219-5 · `source.json` pointed at a stale clone
+
+**Source project:** a work project (local-only install)
+
+**Observation.** The harness clone had moved, but `~/.agent-harness/source.json` still named an old clone that looked valid, so paths derived from it (the usage watcher) were wrong. Only `update-all` rewrites the file.
+
+**Apply.** `doctor` now warns when the clone in `source.json` lacks the commit the project was installed from; run `update-all` from the current clone.
+
+
+### work-20261220-1 · A worker's "succeeded" content write was broken
+
+**Source project:** a work project (local-only install)
+
+**Observation.** A worker saved pages with a command that stripped backslashes, broke the escapes in the stored block JSON, and reported success. The lead's probe measured only the edited section, so the owner found the damage. A design audit compared numbers only and missed a different icon.
+
+**Apply.** [Checking the result](core/README.md#checking-the-result): check a content write across the whole target; compare a picture of each component.
+
+
+### work-20261220-2 · Write the acceptance check before the worker starts
+
+**Source project:** a work project (local-only install)
+
+**Observation.** The lead accepted a worker's result through a long turn of small probe, edit and build cycles in its own context.
+
+**Apply.** [Handing over a task](core/README.md#handing-over-a-task): the lead writes the check script with the expected values first; the worker passes it or returns the failing lines.
+
+
+### work-20261220-3 · A worker stalled three times on a small task
+
+**Source project:** a work project (local-only install)
+
+**Observation.** A Codex worker in a structured shell stopped three times: it read the owner's uncommitted files as a blocker, did not find WP-CLI on its `PATH`, then quit without output.
+
+**Apply.** The brief names the expected dirty files and gives tools by full path; a stalled worker on a small task is finished by the lead, not relaunched ([brief template](core/templates/brief.md)).
+
+
+### work-20261220-4 · Project-wide fixers and `git stash` collide
+
+**Source project:** a work project (local-only install)
+
+**Observation.** A lint script with `--fix` rewrote 28 unrelated files, and a stash taken to compare with a clean tree failed on pop. A targeted probe missed a 146 px layout regression that before and after box diffs of the real pages caught.
+
+**Apply.** Lint only the files you touched; never stash while a fixer may run; compare whole real pages before and after a layout change.
+
+
+### work-20261220-5 · Rollover refused the successor's own rollover
+
+**Source project:** a work project (local-only install)
+
+**Observation.** `rollover.mjs` refused a lead's rollover because that lead had itself been launched by the previous rollover within the 120-minute guard. It could not tell "a successor is already running" from "I am the successor". Seen twice; `--force` after `orca agent list` worked.
+
+**Apply.** Fixed: the guard does not apply when the recorded successor session is the caller (`ORCA_AGENT_SESSION_ID`).
+
+
+### work-20261221-1 · Windows and Orca browser tool notes
+
+**Source project:** a work project (local-only install)
+
+**Observation.** Git Bash rewrote URL path arguments; `orca screenshot --page` captured the active tab; long awaited promises in `orca eval` hung; Orca's browser tabs lost HTTP authentication and site logins after a restart, and a staging session found its tab at 401.
+
+**Apply.** [Orca adapter](adapters/orca.md#windows-and-browser-notes).

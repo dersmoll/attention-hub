@@ -51,12 +51,20 @@ For jobs left running without supervision (overnight generation, parsing, analys
 
 The goal is one approved configuration per task class: the cheapest or fastest one that is good enough, called every time. Candidates come from [candidates.md](candidates.md) ("Lead decision" section) and are compared with the class primary on benchmarks at night and on real tasks by day.
 
-- **Which runs.** Only runs whose result a check or a reviewer accepts and that change nothing outside the branch: `small-edit`, bounded `feature` work with tests, and `code-review` as a shadow (below). Never a lead, a plan, a design or release review, a migration, an external action or work on real data.
+- **Which runs.** Only runs whose result a check or a reviewer accepts and that change nothing outside the branch: `small-edit`, bounded `feature` work with tests, `long-run` jobs that meet the conditions below, and `code-review` as a shadow (below). Never a lead, a plan, a design or release review, a migration, an external action or work on real data.
 - **Which candidates.** Only those listed as "A/B now" in candidates.md, in the same tier as the primary, with at least one accepted benchmark run. A candidate without benchmark runs goes to the night benchmark first.
 - **How often.** About one eligible run in four. The lead decides at brief time with `node -e "console.log(Math.random() < 0.25 ? 'candidate' : 'primary')"` and does not re-roll. The quota table still applies: a Devin candidate runs only while Devin is under its "Step down" threshold.
+- **Long runs.** A `long-run` job is drawn only when all of this holds; otherwise the primary takes it without a draw:
+  - A script decides the result. The check exists before the start, the lead has seen it fail on the unfinished state, and it covers the whole output, not a sample.
+  - The job works in its own worktree on copies of its inputs, with no external action, and discarding the branch undoes all of it.
+  - Nobody waits for the result: there is time to repeat the whole job on the primary after a failure.
+  - The brief follows "Long unattended runs" above (no questions, progress file after each stage, wall-time cap) and names the files the agent must not change.
+  - The quota table allows the candidate, and no other long run is active on its subscription.
+
+  The arms are of one tier: a cheap candidate is drawn against the cheap primary, only for jobs the lead would give to the cheap tier anyway. In the morning the lead runs the check from its own copy, compares inputs and checks with the originals, and reads the diff before accepting. A failed job is repeated on the primary from a clean start, not from the candidate's leftovers.
 - **Code review as a shadow.** A candidate reviewer runs next to the primary reviewer on the same head, never instead of it. The lead scores both (`findings`, `confirmed`, `unique`, `false`); only the primary's verdict gates the merge.
 - **Recording.** Start with `record-run.mjs --ab candidate` (or `--ab primary` for the primary arm of a drawn run); the draft record and the registry record carry `"ab"`. Interventions and quality are filled as for any run.
-- **Stop.** Two rejected real-task runs of a candidate take it out of A/B until it passes a benchmark again.
+- **Stop.** Two rejected real-task runs of a candidate take it out of A/B until it passes a benchmark again. In a long run one is enough if the candidate edited inputs or checks, acted outside its worktree, or reported work it had not done.
 - **Recommendable.** As in recommendations.md: five evaluations on two benchmarks of the class (the generated status). Real-task A/B runs do not count toward it; they feed adoption.
 - **Adoption.** A recommendable candidate replaces the primary when it has at least five real-task A/B runs (a retry of the same brief counts as one run with its final outcome) and its first-attempt acceptance rate is not lower than the primary's over the primary-arm runs of the same class in the same period, while it costs less or finishes faster. For shadow reviews the comparison is per task: confirmed findings and false findings against the primary on the same head. The lead proposes the change with the numbers; the owner approves; recommendations.md and the tier table then name it.
 

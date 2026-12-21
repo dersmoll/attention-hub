@@ -14,6 +14,8 @@ For a light task:
 - Skip the plan entry, stage acceptance, the independent reviewer, the handoff and lead continuity. Record a model run only if you delegated the task to another model.
 - A delegated light task gets a self-contained brief: the goal, the files, the check and where to report. The child does not need to read the harness documents.
 
+When the lead proposes executors for several items, it states for each item whether it is light, so a light one is not run with the full stage process.
+
 Leave light mode as soon as the task grows: a second area, a failing check you cannot explain, a decision for the owner, or more than about an hour.
 
 ## Roles and capabilities
@@ -56,13 +58,15 @@ If delegation is already agreed for this task, hand the brief to the agreed sess
    - Route: the default executor is the main tier (Sonnet, medium effort). Bounded mechanical work whose result a script can check goes to the cheap tier (Haiku, Luna). See [ROUTING](../registry/ROUTING.md).
    - Consent to delegate is not approval of the team. When the owner says "call helpers" or approves delegation, the lead still proposes who does what and on which models, and waits for that approval.
    - Before the brief goes out, the lead checks every component it names (a file, function or flag) in the code. A brief built from memory sends the agent after something that is not there.
+   - When the result can be checked by a script, the lead writes that check with the expected values before the start, and the brief requires the worker to pass it. A failing worker returns the failing lines; the lead sends them back instead of fixing the result in its own context through many small probe and edit cycles.
+   - The brief names the files that are expected to be dirty and not the worker's concern, and gives tools that may not be on the worker's `PATH` by full path. A worker in a sandbox may have no Git credentials: the lead prepares a checkout it can read and passes the path.
 2. For an existing session, verify its address, state and working directory, then send the brief and confirm delivery. For a new session, start the agent as a child of your session and pass the task at launch if the launcher supports it. Without MCP by default. If the agent must survive the parent session, request that at creation. The exact commands are in the adapter.
-3. The agent reports completion, a blocker, or a decision it needs from the orchestrator. It leaves the long report and logs in the directory named in the brief and gives a summary and the path in its message. Wait with the adapter's `wait` action. Do not poll and do not loop waits. Read the session output only when the message and status are not enough to diagnose.
+3. The agent reports completion, a blocker, or a decision it needs from the orchestrator. A worker that stalls on a small task is finished by the lead, not started again. It leaves the long report and logs in the directory named in the brief and gives a summary and the path in its message. Wait with the adapter's `wait` action. Do not poll and do not loop waits. Read the session output only when the message and status are not enough to diagnose.
 4. If the orchestrator's quota is the priority and the task can run on its own, end the turn after confirmed delivery of the brief. State where the agent will send the result, and come back to check in a separate turn. Wait in the same turn if the user needs supervision to the end or the agent needs decisions during the work. After the return, check the report and artifacts against the same working set. For an uncommitted diff the base SHA alone does not identify it: depending on the task compare the list of changed and new files, or their checksum.
 
 ## Checking the result
 
-For a local review it is enough to check the Git state, the test summary and the most significant finding in the code or artifact. Separate the agent's claims, independently verified facts and open items. Repeat a wider run if evidence conflicts or the acceptance decision needs it. For a release, check evidence against the specific artifact and stay within the agreed release limits. Build, simulation and verification in the target environment are separate results.
+For a local review it is enough to check the Git state, the test summary and the most significant finding in the code or artifact. A worker's "succeeded" is a claim, not acceptance. For a write to content (pages, documents, records) check the whole target, not only the changed section: a tool that mangles escapes or a wrong element elsewhere passes a probe of the edited part. A design comparison looks at a picture of each component, not only at measured numbers. Separate the agent's claims, independently verified facts and open items. Repeat a wider run if evidence conflicts or the acceptance decision needs it. For a release, check evidence against the specific artifact and stay within the agreed release limits. Build, simulation and verification in the target environment are separate results.
 
 The orchestrator may mark results as "agent's claim", "independently verified", "simulated" or "open". For an open item say whether the check was skipped or blocked.
 
@@ -75,7 +79,8 @@ When the same step is already approved, proceed. When a separate decision is nee
 ## Branches and worktrees
 
 - Start a new task from an up-to-date `origin/main`. The orchestrator binds a branch and a worktree to the task and a write zone to one executor. For a review, read access to its branch and evidence is usually enough.
-- Before integration check the base SHA, the size of the diff and the checks for exactly the PR commit. Compare an old worktree with uncommitted changes against `main` by content first. Keep it until the owner separately approves cleanup.
+- Before integration check the base SHA, the size of the diff and the checks for exactly the PR commit. Compare an old worktree with uncommitted changes against `main` by content first; a worktree whose changes are not merged stays until the owner approves its cleanup. A merged one is removed by its lead ([Common sense](COMMON_SENSE.md)).
+- Before removing a worktree on Windows, list its junctions and symbolic links (reparse points) and remove the links first: a forced removal follows a junction and deletes the target, for example the main checkout's dependency folder. Workers install their own dependencies instead of linking them.
 - If an executor hands an unfinished external action to another, record the last confirmed state of the target and the next allowed action. One executor owns an action at a time.
 
 ## Keeping knowledge
