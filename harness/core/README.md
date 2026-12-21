@@ -2,7 +2,7 @@
 
 This is the shared way to plan work and delegate it to agent sessions. It does not depend on a particular environment. How to start, wait for, address, read, and stop a child session lives in the adapter for your environment (see [adapters](../adapters/README.md)). Each project defines its own permissions, data rules, connectors and where reports are kept.
 
-Also read: [Common sense](COMMON_SENSE.md) · [Continuity, context and cost](CONTINUITY.md) · [Plan format](PLAN_FORMAT.md) · [Templates](templates/)
+Also read: [Common sense](COMMON_SENSE.md) · [Continuity, context and cost](CONTINUITY.md) · [Plan format](PLAN_FORMAT.md) · [Proactive work](PROACTIVE.md) · [Templates](templates/)
 
 ## Light mode
 
@@ -18,7 +18,7 @@ Leave light mode as soon as the task grows: a second area, a failing check you c
 
 ## Roles and capabilities
 
-A role is assigned to a session for a specific task. Unless the owner assigns roles otherwise, the session the owner gives a task to is its orchestrator (the lead); after a handover the successor is the lead. Any agent can be an orchestrator, an executor or a reviewer if its session has the required capabilities and agreed permissions. A model name, an app or a terminal grants no rights by itself. If a session lacks access or a tool, the agent reports what exactly is blocked.
+A role is assigned to a session for a specific task. Unless the owner assigns roles otherwise, the session the owner gives a task to is its orchestrator (the lead); after a handover the successor is the lead. When the environment's adapter has a `lead` action, the lead registers itself when it takes the task and the successor registers again after a handover, so quota and context alerts reach the current lead. Any agent can be an orchestrator, an executor or a reviewer if its session has the required capabilities and agreed permissions. A model name, an app or a terminal grants no rights by itself. If a session lacks access or a tool, the agent reports what exactly is blocked.
 
 | Role | Responsibility |
 |---|---|
@@ -53,6 +53,9 @@ If delegation is already agreed for this task, hand the brief to the agreed sess
 ## Handing over a task
 
 1. The orchestrator records the current worktree, branch, base SHA, required files and the completion criterion. If several agents change code, it splits write zones or uses separate worktrees. For a shared emulator, database or test fixture it agrees on the current holder and how the handover is confirmed. Permissions in the brief rest on the owner's approval.
+   - Route: the default executor is the main tier (Sonnet, medium effort). Bounded mechanical work whose result a script can check goes to the cheap tier (Haiku, Luna). See [ROUTING](../registry/ROUTING.md).
+   - Consent to delegate is not approval of the team. When the owner says "call helpers" or approves delegation, the lead still proposes who does what and on which models, and waits for that approval.
+   - Before the brief goes out, the lead checks every component it names (a file, function or flag) in the code. A brief built from memory sends the agent after something that is not there.
 2. For an existing session, verify its address, state and working directory, then send the brief and confirm delivery. For a new session, start the agent as a child of your session and pass the task at launch if the launcher supports it. Without MCP by default. If the agent must survive the parent session, request that at creation. The exact commands are in the adapter.
 3. The agent reports completion, a blocker, or a decision it needs from the orchestrator. It leaves the long report and logs in the directory named in the brief and gives a summary and the path in its message. Wait with the adapter's `wait` action. Do not poll and do not loop waits. Read the session output only when the message and status are not enough to diagnose.
 4. If the orchestrator's quota is the priority and the task can run on its own, end the turn after confirmed delivery of the brief. State where the agent will send the result, and come back to check in a separate turn. Wait in the same turn if the user needs supervision to the end or the agent needs decisions during the work. After the return, check the report and artifacts against the same working set. For an uncommitted diff the base SHA alone does not identify it: depending on the task compare the list of changed and new files, or their checksum.
@@ -77,7 +80,7 @@ When the same step is already approved, proceed. When a separate decision is nee
 
 ## Keeping knowledge
 
-- **Current task.** Keep full output and temporary material in a local directory the project ignores in Git. A path in a message must point unambiguously to a file in the agent's worktree or on its machine.
+- **Current task.** Keep full output and temporary material in a local directory the project ignores in Git. A path in a message must point unambiguously to a file in the agent's worktree or on its machine. The executor's `logs/<task>/` lives in its worktree: copy it out before the worktree is removed, because removing the worktree deletes it.
 - **Handover.** If the result is needed in another session or on another machine, write a short dated handoff with evidence, limits and the next step, following the project's rules. [Template](templates/handoff.md)
 - **Recurring lesson.** An agent may propose an observation in its report. The orchestrator checks it and records it: process lessons go to `harness/LESSONS.local.md` and return to the harness with `export`; domain lessons stay in the project's docs. Changes to permissions or domain policy belong to the project's documents.
 - **Model runs.** Each delegated run produces a record for the model registry: class of task, client, requested and confirmed model, outcome, time, interventions and available cost. Record it with `harness/registry/add-run.mjs`; `export` brings it to the shared registry.

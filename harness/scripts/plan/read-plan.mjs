@@ -113,6 +113,7 @@ function headerKind(cells, english, legacy) {
 
 export function readPlan(worktree, planEntry) {
     const errors = [];
+    const warnings = [];
     const fail = (source, line, id, message) => errors.push({ source, line, id, message });
     const throwIfErrors = () => {
         if (errors.length) throw new PlanError(errors);
@@ -151,6 +152,29 @@ export function readPlan(worktree, planEntry) {
         if (!isInside(root, real)) return { error: `link resolves outside worktree: "${target}"` };
         if (!statSync(real).isFile()) return { error: `link target is not a file: "${target}"` };
         return { file: real };
+    };
+
+    // The run journal is ignored by Git, so a link into it is missing on a clean clone: a warning, not an error.
+    let journalDir = 'logs/runs';
+    try {
+        const manifest = path.join(root, 'harness', 'harness.json');
+        if (existsSync(manifest)) {
+            const configured = JSON.parse(readFileSync(manifest, 'utf8')).journal_dir;
+            if (typeof configured === 'string' && configured) journalDir = configured;
+            // Only a subdirectory of the checkout counts: not the root, not outside it.
+            const resolved = path.resolve(root, journalDir);
+            // Same syntax as the journal writer: no parent segments, no drive-qualified or absolute path.
+            const unsafe = path.isAbsolute(journalDir) || /^[A-Za-z]:/.test(journalDir) || journalDir.split(/[\\/]/).includes('..');
+            if (unsafe || path.relative(root, resolved) === '' || !isInside(root, resolved)) journalDir = null;
+        }
+    } catch { /* an unreadable manifest keeps the default */ }
+    const inJournal = (fromFile, target) => {
+        if (!journalDir) return false;
+        try {
+            return isInside(path.resolve(root, journalDir), path.resolve(path.dirname(fromFile), decodeURIComponent(target)));
+        } catch {
+            return false;
+        }
     };
 
     const load = file => {
@@ -314,6 +338,10 @@ export function readPlan(worktree, planEntry) {
                 let anchors = load(entry.file).anchors;
                 if (target) {
                     const link = resolveLocal(entry.file, target);
+                    if (link.error && field === 'evidence' && link.error.startsWith('link target missing') && inJournal(entry.file, target)) {
+                        warnings.push({ source, line, id, message: `evidence: link points into the run journal, which is not tracked: "${target}"` });
+                        continue;
+                    }
                     if (link.error) {
                         rowFail(`${field}: ${link.error}`);
                         continue;
@@ -404,7 +432,7 @@ export function readPlan(worktree, planEntry) {
         if (!tracks.length) fail(planSource, marker.line, null, 'empty tracks table');
         throwIfErrors();
     }
-    return { active, phases, tracks };
+    return { active, phases, tracks, warnings };
 }
 
 // Exported so a project wrapper (e.g. a legacy script path) can run the same CLI.

@@ -6,7 +6,7 @@ import { collectRunRecords } from "./run-records.mjs";
 
 // Returns [[file, text], ...] for the run records of one task; exported for project wrappers.
 export async function readJournal(root, taskId, profileId, mode, journalArg) {
-    // Same default as scripts/herdr/run-task.mjs: the installed harness decides, Home Data's legacy layout otherwise.
+    // The installed harness decides; without a manifest the legacy logs/herdr layout (Home Data, removed Herdr adapter) is read.
     const manifest = root ? path.join(root, "harness", "harness.json") : null;
     const journalDir = journalArg ??
         (manifest && existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")).journal_dir ?? "logs/runs" : "logs/herdr");

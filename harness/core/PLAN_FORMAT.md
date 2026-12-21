@@ -42,7 +42,7 @@ The legacy Ukrainian header set is accepted as an alternative: `ID | Назва 
 | Depends on | Comma-separated full task IDs; empty is allowed. |
 | Executor, Acceptor | The responsible executor, or a role before assignment; the person or role accepting. In `active` and `review` a concrete agent is required. |
 | Machine, Branch, Worktree | Agreed machine alias, branch, and logical worktree name on that machine. The absolute path comes from a local machine profile. Empty until assigned. |
-| Brief, Evidence, Note | Link to the result and acceptance criterion; after acceptance, link to evidence and who accepted. A note records a risk or a decision to move the item. |
+| Brief, Evidence, Note | Link to the result and acceptance criterion; after acceptance, link to evidence and who accepted. A note records a risk or a decision to move the item. Evidence points only at a tracked file or a PR (a URL), never at the run journal or another path Git ignores: such a link is missing on a clean clone. The reader turns a missing file under `journal_dir` into a warning, not an error; `journal_dir` is a path relative to the checkout root. Any other missing evidence stays an error. |
 
 Grammar: one row per task; exact headers; equal number of cells; no `|` inside cells — move long explanations into the brief. Outside the marked table Markdown is free. Checkboxes and counters are computed from states; there is no separate JSON copy or manual percentage.
 
@@ -75,8 +75,12 @@ Each delegated run gets a record `<journal_dir>/<task-id>/<run-id>/run.json` in 
   "machine_alias": "laptop", "agent": "client-a", "requested_model": "model-a", "model": null,
   "role": "executor", "mcp": "none",
   "terminal": "t7", "parent": "t3", "label": "task-example-01", "created_ms": 1800000000000,
-  "cwd": "D:/work/demo-docs-check", "started_at": "2027-01-15T08:00:00Z"
+  "cwd": "D:/work/demo-docs-check", "started_at": "2027-01-15T08:00:00Z",
+  "choice": { "class": "feature", "tier": "main", "model": "model-a", "effort": "medium", "reason": null },
+  "outcome": "succeeded", "finished_at": "2027-01-15T08:20:00Z", "report_path": "logs/demo/report.md"
 }
 ```
+
+`choice` (task class, tier, model, effort and the reason for a costly model) is written at the start; `outcome` (what the environment reports: `succeeded` or `failed`, not the registry's acceptance), `finished_at` and the optional `report_path`, `files_modified`, `confirmed` are added when the run settles. A `run-record.draft.json` next to it holds the registry record as far as the run knows it; the orchestrator fills the rest and confirms it with `registry/add-run.mjs`.
 
 `terminal` is the session address in the environment named by `env`; only that environment's adapter verifies a live session. Names stay as above in v1 because existing views check them. The adapter that launched the run is the only automatic writer of `run.json`. The orchestrator records acceptance separately, in the stage file.

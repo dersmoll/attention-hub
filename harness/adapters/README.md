@@ -8,9 +8,8 @@ Check the signs in this order. The first match wins. Without a match, use `subag
 
 | Order | Sign | Adapter |
 |---|---|---|
-| 1 | `HC_TERMINAL_ID` is set (Herdr Desktop) or `HERDR_ENV` is set (Herdr TUI) | `herdr.md` |
-| 2 | `ORCA_APP_VERSION` is set (Orca chats and terminals) | `orca.md` |
-| 3 | No sign | `subagents.md` |
+| 1 | `ORCA_APP_VERSION` is set (Orca chats and terminals) | `orca.md` |
+| 2 | No sign | `subagents.md` |
 
 Only the adapters chosen at install are present in a project. If the environment is detected but its adapter is not installed, say so and stop delegating; do not improvise.
 

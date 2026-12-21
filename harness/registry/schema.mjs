@@ -183,6 +183,8 @@ export function validateRun(record) {
     checkString(errors, record.evidence.path, "evidence.path");
   }
   if (typeof record.calibration !== "boolean") errors.push("calibration must be a boolean");
+  // Optional A/B arm of a run on a real task (ROUTING.md, "Trying candidates on real tasks").
+  if ("ab" in record && !["primary", "candidate"].includes(record.ab)) errors.push('ab must be "primary" or "candidate" when present');
 
   return errors;
 }

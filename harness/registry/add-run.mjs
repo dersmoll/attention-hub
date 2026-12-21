@@ -137,7 +137,7 @@ function startDate(run) {
 const RUN_COPY_FIELDS = [
   "eval_id", "attempt", "task_class", "task_ref", "brief_version", "machine", "role", "env", "client",
   "client_version", "requested", "confirmed", "account", "quota", "mcp", "outcome", "wall_time_s",
-  "time_to_accept_s", "interventions", "tokens", "cost", "quality", "evidence", "calibration",
+  "time_to_accept_s", "interventions", "tokens", "cost", "quality", "evidence", "calibration", "ab",
 ];
 
 export function buildRunRecord(run, acceptance, { harnessVersion, outDir }) {
@@ -145,7 +145,11 @@ export function buildRunRecord(run, acceptance, { harnessVersion, outDir }) {
   for (const field of RUN_COPY_FIELDS) {
     if (field in run) merged[field] = run[field];
   }
+  // The A/B arm chosen at start (run.json choice.ab) is kept even if the acceptance file omits it.
+  if (run.choice?.ab && !("ab" in merged)) merged.ab = run.choice.ab;
   Object.assign(merged, acceptance);
+  // Fill hints of a draft (field -> text) guide the lead and are never part of the record.
+  delete merged._fill;
   if (run.run_id && !acceptance.journal_run_id) merged.journal_run_id = run.run_id;
   if (!acceptance.run_id) delete merged.run_id;
   merged.schema_version = 1;
@@ -178,6 +182,12 @@ export function runAdd(argv, { cwd = process.cwd(), stdout = console.log, stderr
     const acceptance = readJson(path.resolve(cwd, options.accept), "acceptance JSON");
     const outDir = options.outDir ? path.resolve(cwd, options.outDir) : defaultOutDir();
     const record = buildRunRecord(run, acceptance, { harnessVersion: harnessVersion(), outDir });
+    // A hinted field still null was not filled: refuse rather than record it.
+    const unfilled = Object.entries(acceptance._fill ?? {}).filter(([field]) => record[field] === null || record[field] === undefined);
+    if (unfilled.length) {
+      for (const [field, hint] of unfilled) stderr(`error: ${field} is still null in the draft; fill it: ${hint}`);
+      return 1;
+    }
     const errors = checkRunRecord(record);
     if (errors.length) {
       for (const error of errors) stderr(`error: ${error}`);

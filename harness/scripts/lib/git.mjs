@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 
 export function runGit(args, cwd, options = {}) {
   const { allowFailure = false } = options;
@@ -72,4 +74,53 @@ export async function checkSourceRepository(sourceRoot, force) {
     );
   }
   return state;
+}
+
+// A local-only install (a work repository) keeps the harness out of the project's history: harness/ and
+// the personal CLAUDE.local.md are listed in the repository's own info/exclude, which is never committed
+// and is shared by all worktrees of the clone.
+export const LOCAL_ONLY_PATHS = ['harness/', 'CLAUDE.local.md'];
+const LOCAL_ONLY_PROBES = ['harness/harness.json', 'CLAUDE.local.md'];
+const EXCLUDE_HEADER = '# agent harness: local only, never committed';
+
+// journalDir (the run journal, outside harness/) is excluded too: its run.json files name tasks and runs.
+function localOnlyPaths(journalDir) {
+  return journalDir ? [...LOCAL_ONLY_PATHS, `${journalDir.replace(/\/+$/u, '')}/`] : LOCAL_ONLY_PATHS;
+}
+
+export async function ensureLocalOnlyExcludes(projectRoot, journalDir = null) {
+  const prefix = await gitTrimmed(['rev-parse', '--show-prefix'], projectRoot);
+  const excludeRel = await gitTrimmed(['rev-parse', '--git-path', 'info/exclude'], projectRoot);
+  const excludePath = path.resolve(projectRoot, excludeRel);
+  let text = '';
+  try {
+    text = await fs.readFile(excludePath, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const present = new Set(text.split(/\r?\n/u).map((line) => line.trim()));
+  const missing = localOnlyPaths(journalDir).map((rel) => `/${prefix}${rel}`).filter((line) => !present.has(line));
+  if (missing.length === 0) return [];
+  const header = present.has(EXCLUDE_HEADER) ? [] : [EXCLUDE_HEADER];
+  const separator = text && !text.endsWith('\n') ? '\n' : '';
+  await fs.mkdir(path.dirname(excludePath), { recursive: true });
+  await fs.writeFile(excludePath, `${text}${separator}${[...header, ...missing].join('\n')}\n`);
+  return missing;
+}
+
+// Problems that would let the harness reach the project's repository; empty when it is safely local.
+export async function localOnlyProblems(projectRoot, { requireIgnored = true, journalDir = null } = {}) {
+  const problems = [];
+  const tracked = (await gitTrimmed(['ls-files', '--', ...localOnlyPaths(journalDir)], projectRoot)).split('\n').filter(Boolean);
+  if (tracked.length > 0) {
+    problems.push(`tracked in git: ${tracked.slice(0, 3).join(', ')}${tracked.length > 3 ? ` and ${tracked.length - 3} more` : ''} (untrack with: git rm -r --cached -- harness CLAUDE.local.md)`);
+  }
+  if (requireIgnored) {
+    const probes = journalDir ? [...LOCAL_ONLY_PROBES, `${journalDir.replace(/\/+$/u, '')}/probe/run.json`] : LOCAL_ONLY_PROBES;
+    for (const probe of probes) {
+      const ignored = await runGit(['check-ignore', '-q', '--no-index', '--', probe], projectRoot, { allowFailure: true });
+      if (ignored.code !== 0) problems.push(`not ignored by git: ${probe}`);
+    }
+  }
+  return problems;
 }
