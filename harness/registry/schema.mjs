@@ -2,6 +2,54 @@ const ROLES = new Set(["executor", "reviewer", "lead", "consult"]);
 const OUTCOMES = new Set(["accepted_first", "accepted_after_fix", "rejected", "timeout", "no_result", "aborted"]);
 const COST_SOURCES = new Set(["client_metric", "tariff_estimate"]);
 const SUBSCRIPTION_PERCENT_UNITS = new Set(["%", "percent", "pct"]);
+import { readFileSync } from "node:fs";
+
+const CATALOG_FILE = new URL("./catalog.json", import.meta.url);
+const CATALOG_CLIENT = { claude: "claude-code" };
+let catalogClients;
+function catalogClientsOnce() {
+  if (catalogClients === undefined) {
+    try { catalogClients = JSON.parse(readFileSync(CATALOG_FILE, "utf8")).clients ?? {}; } catch { catalogClients = null; }
+  }
+  return catalogClients;
+}
+
+// The aliases a record of this client may carry: the catalog's accounts plus <client>-unknown (claude-code is "claude").
+export function accountAliases(client, clients = catalogClientsOnce()) {
+  const name = CATALOG_CLIENT[client] ?? client;
+  const accounts = clients?.[name]?.accounts;
+  const listed = accounts && typeof accounts === "object" && !Array.isArray(accounts) ? Object.keys(accounts) : [];
+  return [...listed, `${name === "claude-code" ? "claude" : name}-unknown`];
+}
+
+// Free-text accounts of records written before the alias rule (a project's queued harness/runs.local) and the alias
+// each maps to; the unattributable codex values and anything not listed become <client>-unknown.
+const LEGACY_ACCOUNTS = {
+  claude: { team: "claude-team", default: "claude-team", owner: "claude-team", "personal (Orca managed, Acer)": "claude-personal" },
+  codex: { team: "codex-team", work: "codex-team", personal: "codex-plus", "codex-plus-main": "codex-plus" },
+  devin: { pro: "devin-pro", default: "devin-pro", "owner-devin-pro": "devin-pro" },
+  antigravity: { plus: "antigravity-plus", default: "antigravity-plus" },
+};
+
+// The alias for a record's account: unchanged when it is already allowed, null, or not a string.
+export function migratedAccount(client, value) {
+  if (typeof value !== "string" || !value || typeof client !== "string") return value;
+  if (accountAliases(client).includes(value)) return value;
+  const name = client === "claude-code" ? "claude" : client;
+  const mapped = LEGACY_ACCOUNTS[name]?.[value];
+  return mapped && accountAliases(client).includes(mapped) ? mapped : `${name}-unknown`;
+}
+
+function checkAccount(errors, value, client) {
+  if (value === null) return;
+  checkString(errors, value, "account");
+  if (typeof value !== "string" || !value || typeof client !== "string") return;
+  const allowed = accountAliases(client);
+  if (!allowed.includes(value)) {
+    errors.push(`account "${value}" is not an alias of ${client}; use one of: ${allowed.join(", ")}, or null`);
+  }
+}
+
 const SCHEMA_VERSIONS = new Set([1, "0-draft"]);
 
 function isObject(value) {
@@ -148,7 +196,7 @@ export function validateRun(record) {
   checkString(errors, record.env, "env");
   checkString(errors, record.client, "client");
   checkString(errors, record.client_version, "client_version");
-  if ("account" in record) checkString(errors, record.account, "account");
+  if ("account" in record) checkAccount(errors, record.account, record.client);
 
   checkConfiguration(errors, record.requested, "requested");
   checkConfiguration(errors, record.confirmed, "confirmed", { confirmed: true });

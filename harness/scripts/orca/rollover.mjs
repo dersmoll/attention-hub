@@ -11,6 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // A second launch for the same project inside this window needs --force: the first successor is still taking over.
+// That successor itself (its ORCA_AGENT_SESSION_ID is the recorded session) may roll over without --force.
 export const GUARD_MINUTES = 120;
 export const LOCK_STALE_MINUTES = 10;
 // Exit codes: the guard state could not be saved before the launch (nothing launched) / after it (launched).
@@ -138,7 +139,9 @@ export async function rollover(options, env = process.env, now = Date.now()) {
 async function guardedRollover({ options, env, now, project, rel, file }) {
   const log = await readLog(file);
   const last = log.filter((entry) => sameRoot(entry.project, project)).sort((a, b) => b.at.localeCompare(a.at))[0];
-  if (last && !options.force) {
+  // The successor of that launch rolling over in turn is not a second successor: the guard holds only for others.
+  const callerIsSuccessor = Boolean(last?.session && env.ORCA_AGENT_SESSION_ID && last.session === env.ORCA_AGENT_SESSION_ID);
+  if (last && !options.force && !callerIsSuccessor) {
     const minutes = (now - Date.parse(last.at)) / 60000;
     if (minutes < GUARD_MINUTES) {
       const who = last.session ? `session ${last.session}` : 'a successor whose receipt was unclear';

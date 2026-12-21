@@ -4,12 +4,13 @@ import { existsSync, readFileSync, readdirSync, renameSync, statSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { ROLE_STATES, checkPlanTask, journalFolder, journalProfile, registerRun, updateRun, writeAtomic } from "../plan/write-journal.mjs";
+import { accountAliases } from "../../registry/schema.mjs";
 
 // Orca adapter: Orca starts and tracks the worker (worker-start, send); this script only adds the run.json
 // Orca does not write (core/PLAN_FORMAT.md, "Run journal"). It runs each Orca command once and never retries.
 const usage = "Usage from Orca:\n" +
     "  record-run.mjs [--role executor|reviewer|consult] [--mcp none|per-client|explicit [--mcp-servers a,b]] [--no-plan] " +
-    "[--class <task-class>] [--tier cheap|main|premium] [--reason <text>] [--ab primary|candidate] " +
+    "[--class <task-class>] [--tier cheap|main|premium] [--reason <text>] [--ab primary|candidate] [--account <alias>] " +
     "<plan-root> <task-id> <machine> <agent> <model-or-unknown> -- <orca orchestration worker-start args>\n" +
     "  record-run.mjs follow-up <plan-root> <task-id> <run-id> -- <orca orchestration send args>\n" +
     "  record-run.mjs finish <plan-root> <task-id> <run-id> [-- <--environment|--pairing-code value>]\n" +
@@ -19,7 +20,7 @@ const usage = "Usage from Orca:\n" +
 
 // The options the script reads or adds must appear at most once and as "--name value", so what it checks
 // is what Orca receives; anything else is refused before Orca is called.
-const READ_OPTIONS = ["--to", "--task", "--task-title", "--model", "--effort", "--environment", "--on", "--pairing-code", "--json"];
+const READ_OPTIONS = ["--to", "--agent", "--task", "--task-title", "--model", "--effort", "--environment", "--on", "--pairing-code", "--json"];
 
 function checkOptions(args) {
     for (const name of READ_OPTIONS) {
@@ -179,7 +180,7 @@ function modelLine({ startArgs, model, taskClass, tier, reason, ab = null }) {
 }
 
 export function startRun({ root, taskId, machine, agent, model, role = "executor", mcp = "per-client", mcpServers = null, plan = true,
-    taskClass = null, tier = null, reason = null, ab = null, startArgs, orca, env = process.env, now = Date.now, readCodexMcp }) {
+    taskClass = null, tier = null, reason = null, ab = null, account = null, startArgs, orca, env = process.env, now = Date.now, readCodexMcp }) {
     if (!ROLE_STATES[role] || !["none", "per-client", "explicit"].includes(mcp) || !root || !taskId || !machine ||
         !agent || !model || !startArgs?.length) throw new Error(usage);
     const parent = orcaParent(env);
@@ -187,6 +188,8 @@ export function startRun({ root, taskId, machine, agent, model, role = "executor
     if (plan) checkPlanTask(root, taskId, role, machine, env);
     checkOptions(startArgs);
     const choice = modelLine({ startArgs, model, taskClass, tier, reason, ab });
+    const asked = option(startArgs, "--agent") ?? agent;
+    if (account !== null) checkAccount(account, asked);
     // Orca takes no --effort with --terminal: it is recorded only.
     if (startArgs.includes("--terminal")) startArgs = withoutOption(startArgs, "--effort");
     const title = option(startArgs, "--task-title") ?? `${taskId} ${role}`;
@@ -215,9 +218,12 @@ export function startRun({ root, taskId, machine, agent, model, role = "executor
             // Orca's receipt names the agent, model and effort it launched; the arguments are the fallback.
             const effort = start.effort ?? choice.effort;
             const requested = start.model ?? option(startArgs, "--model") ?? (model === "unknown" ? null : model);
+            // account list rejects --environment/--pairing-code, so only a worker on this host's Orca is read
+            // (no selector and --environment local are the same host).
+            const accountId = route.same[1] === "local" ? activeAccountId({ orca, agent: start.agent ?? asked }) : null;
             const workspace = String(shown.workspace ?? start.workspace ?? "").split("::").pop() || null;
             return {
-                task_id: taskId, run_id: id, env: "orca", machine_alias: machine, agent: start.agent ?? agent, model: null,
+                task_id: taskId, run_id: id, env: "orca", machine_alias: machine, agent: start.agent ?? asked, model: null,
                 ...(profileId ? { profile_id: profileId } : {}),
                 requested_model: requested,
                 ...(effort ? { requested_effort: effort } : {}),
@@ -229,6 +235,9 @@ export function startRun({ root, taskId, machine, agent, model, role = "executor
                 orca: {
                     version: env.ORCA_APP_VERSION, run: start.runId, task: start.taskId, dispatch: start.dispatchId,
                     mode: start.mode ?? null, session: start.terminal ?? null, follow_ups: [],
+                    ...(accountId ? { account_id: accountId } : {}),
+                    // Orca may report another agent than asked for (a reused terminal): an alias of the wrong client is dropped.
+                    ...(account && accountAliases(start.agent ?? asked).includes(account) ? { account } : {}),
                     // A non-secret selector so later settlement reaches the same Orca; a pairing code is never stored.
                     ...(route.same[0] === "--environment" ? { environment: route.same[1] } : {}),
                     ...(startArgs.includes("--on") && !route.same.length ? { on: option(startArgs, "--on") } : {}),
@@ -296,21 +305,66 @@ export function clientVersion(run) {
     return run.env === "orca" && match ? `orca-${match[1]}.${match[2]}` : null;
 }
 
-// The account is filled only when the catalog lists exactly one for the client. Codex session logs carry
-// plan_type, but reading them needs the worker's session file, which is not reliably findable at start or
-// finish, so a client with several accounts stays null with a hint.
-export function accountOf(run, catalogFile = CATALOG_FILE) {
+// The account alias comes from the Orca account id stored at start (run.orca.account_id, "system" = no active Orca
+// account), mapped through the catalog's per-machine "recognise" lists; --account (run.orca.account) fills in when
+// no id was read or the id is not in the catalog. A client with one alias fills without the id. Anything else stays null with a hint (an unknown id is named in it).
+const unknownAlias = (agent) => String(agent ?? "").toLowerCase().replace(/^claude(-code)?$/, "claude") + "-unknown";
+
+function catalogAccounts(agent, catalogFile = CATALOG_FILE) {
     let client = null;
     try {
         const clients = JSON.parse(readFileSync(catalogFile, "utf8")).clients ?? {};
-        const name = String(run.agent ?? "").toLowerCase();
+        const name = String(agent ?? "").toLowerCase();
         client = clients[CATALOG_CLIENT[name] ?? name] ?? null;
     } catch { /* no catalog: the lead fills it */ }
-    const accounts = Array.isArray(client?.accounts) ? client.accounts : [];
-    if (accounts.length === 1) return { account: accounts[0] };
-    return { account: null, hint: accounts.length
-        ? `the catalog lists several ${run.agent} accounts (${accounts.join(", ")}); set the one this run used`
+    return client?.accounts && typeof client.accounts === "object" && !Array.isArray(client.accounts) ? client.accounts : {};
+}
+
+// --account: the alias the lead read on the worker's machine, held to the registry's own rule for this client
+// (without catalog accounts only <client>-unknown). Checked before Orca is called.
+function checkAccount(account, agent) {
+    const known = accountAliases(agent);
+    if (!known.includes(account)) throw new Error(`--account must be one of ${known.join(", ")}; nothing was started`);
+}
+
+// The worker runs on another Orca host, whose accounts this host cannot list.
+const isRemote = (run) => Boolean(run.orca?.on || run.orca?.route === "pairing-code" ||
+    (run.orca?.environment && run.orca.environment !== "local"));
+
+export function accountOf(run, catalogFile = CATALOG_FILE) {
+    const accounts = catalogAccounts(run.agent, catalogFile);
+    const aliases = Object.keys(accounts);
+    const id = run.orca?.account_id ?? null;
+    if (id) {
+        const machine = run.machine_alias;
+        const found = aliases.find(alias => (accounts[alias]?.recognise?.[machine] ?? []).includes(id));
+        if (found) return { account: found };
+        if (run.orca.account) return { account: run.orca.account };
+        return { account: null, hint: `Orca account ${id} of this ${run.agent} run is not in the catalog for ${machine}; set the alias (${aliases.join(", ")}) or ${unknownAlias(run.agent)}` };
+    }
+    if (run.orca?.account) return { account: run.orca.account };
+    if (aliases.length === 1) return { account: aliases[0] };
+    if (aliases.length && isRemote(run)) return { account: null, hint: `the worker ran on another Orca host (${run.machine_alias}), whose accounts are not read; ` +
+        `run "orca account list --agent ${run.agent}" there and set one of ${aliases.join(", ")} (next time pass --account), or ${unknownAlias(run.agent)}` };
+    return { account: null, hint: aliases.length
+        ? `the catalog lists several ${run.agent} accounts (${aliases.join(", ")}); set the one this run used`
         : `the catalog lists no account for ${run.agent}; set the account this run used` };
+}
+
+// The active Orca account of the launched agent on this host: its id, "system" when none is active, or null when
+// Orca cannot say (the call fails, an unknown shape).
+const ACCOUNT_LOOKUP_MS = 5000;
+
+export function activeAccountId({ orca, agent }) {
+    try {
+        const receipt = orca(["account", "list", "--agent", agent, "--json"], { timeout: ACCOUNT_LOOKUP_MS });
+        // Orca 1.4 puts the fields directly under result for a filtered call; an unfiltered one nests them by agent.
+        const result = receipt?.ok ? receipt.result : null;
+        const entry = result?.[agent] ?? (result && ("activeAccountId" in result || "activeAccountIdsByRuntime" in result) ? result : null);
+        if (!entry || typeof entry !== "object") return null;
+        const id = entry.activeAccountIdsByRuntime?.host ?? entry.activeAccountId ?? null;
+        return typeof id === "string" && id ? id : "system";
+    } catch { return null; }
 }
 
 // The registry record as far as run.json knows it (null = only the lead can fill it: quality, interventions,
@@ -729,6 +783,7 @@ function dispatch(argv, separator) {
     let tier = null;
     let reason = null;
     let ab = null;
+    let account = null;
     let mcp = "per-client";
     let mcpServers = null;
     let plan = true;
@@ -741,12 +796,16 @@ function dispatch(argv, separator) {
         else if (flag === "--tier") tier = head.shift();
         else if (flag === "--reason") reason = head.shift();
         else if (flag === "--ab") ab = head.shift();
+        else if (flag === "--account") {
+            if (account !== null) throw new Error("Pass --account once; nothing was started");
+            account = head.shift() ?? "";
+        }
         else if (flag === "--no-plan") plan = false;
         else throw new Error(usage);
     }
     const [root, taskId, machine, agent, model, ...extra] = head;
     if (extra.length) throw new Error(usage);
-    return startRun({ root, taskId, machine, agent, model, role, mcp, mcpServers, plan, taskClass, tier, reason, ab, startArgs: tail, orca: runOrca });
+    return startRun({ root, taskId, machine, agent, model, role, mcp, mcpServers, plan, taskClass, tier, reason, ab, account, startArgs: tail, orca: runOrca });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

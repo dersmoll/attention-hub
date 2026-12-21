@@ -4,6 +4,30 @@
   "clients": {
     "claude-code": {
       "version": "2.1.296",
+      "accounts": {
+        "claude-team": {
+          "subscription": "Claude Team plan (the system default ~/.claude on main-pc and Acer)",
+          "recognise": {
+            "main-pc": [
+              "system"
+            ],
+            "acer": [
+              "system"
+            ]
+          }
+        },
+        "claude-personal": {
+          "subscription": "Claude Pro, the personal subscription (Orca-managed accounts on main-pc and Acer)",
+          "recognise": {
+            "main-pc": [
+              "4cad9277-da10-4996-9b6a-59fa1259f8ab"
+            ],
+            "acer": [
+              "6bee4497-ba66-4ec6-963c-fd7d931a91cc"
+            ]
+          }
+        }
+      },
       "no_mcp": "claude -p --strict-mcp-config",
       "read_only": "--allowedTools Read Grep Glob --disallowedTools Bash Write Edit WebFetch WebSearch",
       "quota": {
@@ -42,10 +66,22 @@
         "percent_of": "the model window up to 2.1.335; the auto-compact window from 2.1.336",
         "hooks": "PreCompact (stdout = summary instructions), PostCompact, SessionStart matcher compact; mods: session.compact (trigger manual, auto, plugin, precompute)",
         "verified": "2026-12-09, docs and the 2.1.296 mod API"
-      }
+      },
+      "accounts_note": "recognise = Orca account ids per machine alias (orca account list --json; \"system\" = no active Orca account, the provider's own sign-in). Main-pc Orca-managed claude account 4cad9277-… is claude-personal: its profile .credentials.json says subscriptionType pro, the system ~/.claude says team (checked 2026-12-21). <client>-unknown marks a run whose account cannot be told. Acer (checked 2026-12-21): Orca account 6bee4497-… has subscriptionType pro (claude-personal), the system ~/.claude says team."
     },
     "devin": {
       "version": "3000.16.11",
+      "accounts": {
+        "devin-pro": {
+          "subscription": "Devin Pro",
+          "recognise": {
+            "main-pc": [
+              "system"
+            ],
+            "acer": []
+          }
+        }
+      },
       "no_mcp": ".devin/mcp_config.local.json with every user server disabled; .devin/ in .git/info/exclude",
       "read_only": "devin -p --permission-mode normal",
       "write_in_workspace": "devin -p --permission-mode accept-edits",
@@ -392,6 +428,17 @@
     },
     "antigravity": {
       "version": "1.5.25",
+      "accounts": {
+        "antigravity-plus": {
+          "subscription": "Google AI (agy) Plus",
+          "recognise": {
+            "main-pc": [
+              "system"
+            ],
+            "acer": []
+          }
+        }
+      },
       "no_mcp": "MCP schemas load; headless calls outside the permissions allow list are denied",
       "read_only": "agy -p --settings '{\"permissions\":{\"allow\":[\"read_file(*)\",\"list_dir(*)\",\"grep_search(*)\",\"find_by_name(*)\"]}}'",
       "quota": {
@@ -421,12 +468,34 @@
     },
     "codex": {
       "version": "0.174.0",
-      "accounts": [
-        "work",
-        "personal"
-      ],
+      "accounts": {
+        "codex-team": {
+          "subscription": "ChatGPT Team workspace (Orca workspaceLabel \"Team\")",
+          "recognise": {
+            "main-pc": [
+              "f9e84761-a083-4867-b430-d2a319b838bf"
+            ],
+            "acer": [
+              "91202d30-3451-4871-b9a4-aac546cdb9d4"
+            ]
+          }
+        },
+        "codex-plus": {
+          "subscription": "ChatGPT Plus, personal (Orca workspaceLabel \"Personal (Plus)\")",
+          "recognise": {
+            "main-pc": [
+              "c35b0827-f92e-4d73-bd99-83c10a12bdbc"
+            ],
+            "acer": [
+              "system"
+            ]
+          }
+        }
+      },
       "no_mcp": "codex exec --ignore-user-config --disable apps --disable plugins; verify by asking the model to list its tool names. Without --ignore-user-config: first run `codex --disable apps --disable plugins mcp list`, then add `-c mcp_servers.<name>.enabled=false` only for the names that list shows (unknown names were wrong in two projects)",
-      "read_only": "-s read-only -c 'approval_policy=\"never\"' -c 'windows.sandbox=\"elevated\"'",
+      "read_only": "-s read-only -c 'approval_policy=\"never\"' -c 'windows.sandbox=\"unelevated\"'",
+      "write_limited": "-s workspace-write -c 'approval_policy=\"never\"' -c 'windows.sandbox=\"unelevated\"'",
+      "sandbox_note": "main-pc 2026-12-21, codex-cli 0.179.0: with windows.sandbox=elevated the setup helper exits 1 before any command, and workspace-write without a sandbox override blocks every command; unelevated runs node and npm test. Under unelevated workspace-write, node --test cannot spawn its per-file child processes (spawn EPERM); node --experimental-test-isolation=none --test works",
       "quota": {
         "how": "codex app-server request account/rateLimits/read: 5-hour and weekly windows, percent used",
         "verified": true,
@@ -476,7 +545,6 @@
           "note": "superseded by gpt-6.3-astra; 2026-12-11…13 a High review-sized run took 33–58 % of the 5-hour window"
         }
       ],
-      "accounts_note": "work = Team plan, personal = Plus plan; the owner switches the active account from time to time (Orca keeps its Codex accounts under %APPDATA%/orca/codex-accounts/<id>/home, the plain client uses ~/.codex). Read plan_type in the quota reading to see which account a session ran on.",
       "context": {
         "windows": {
           "gpt-6.2-sol": 500000,
@@ -487,7 +555,8 @@
         "auto_compact": "about 90% of the window; model_auto_compact_token_limit can only lower it",
         "usage": "codex exec --json: turn.completed.usage",
         "verified": "2026-12-09, docs"
-      }
+      },
+      "accounts_note": "codex-team = Team plan, codex-plus = Plus plan; the owner switches the active account from time to time (Orca keeps its Codex accounts under %APPDATA%/orca/codex-accounts/<id>/home, the plain client uses ~/.codex). recognise = Orca account ids per machine alias (orca account list --json, codex.accounts[].id). codex-unknown marks a run whose account cannot be told. Acer (checked 2026-12-21, orca account list --json planType): system ~/.codex is plus, Orca account 91202d30-… is team."
     }
   }
 }

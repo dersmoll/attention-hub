@@ -151,6 +151,11 @@ export async function runDoctor({ projectRoot, configs = [], home = os.homedir()
     add(branch === 'main' && !dirty ? 'ok' : 'warn',
       `source clone ${source}: version ${version}, branch ${branch || 'detached'}${dirty ? ', not clean' : ''}`);
     if (version !== manifest.version) add('warn', `project has ${manifest.version}, source clone has ${version}: update when the owner asks or at the weekly review`);
+    // A clone that moved leaves source.json on an old copy that still looks valid: it lacks the commit this project came from.
+    if (manifest.source_sha && git(source, ['cat-file', '-e', `${manifest.source_sha}^{commit}`]) === null) {
+      add('warn', `source clone ${source} does not have commit ${manifest.source_sha} this project was installed from: source.json may point at a stale clone`,
+        'run update-all from the current harness clone (it rewrites source.json), or git -C <source> fetch if this clone is only behind');
+    }
     if (!offline) results.push(originCheck(source));
   }
 
