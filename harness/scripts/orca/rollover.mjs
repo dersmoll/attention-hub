@@ -21,10 +21,12 @@ export const STATE_LOST = 5;
 function usage() {
   return [
     'Usage:',
-    '  node harness/scripts/orca/rollover.mjs --handoff <file> --model <id> [--effort <level>] [--agent claude]',
+    '  node harness/scripts/orca/rollover.mjs --handoff <file> --model <id> [--effort <level>] [--agent <id>]',
     '         [--prompt <text>] [--project <root>] [--dry-run] [--force] [--json]',
     '',
-    'Write the handoff first: it is final before the launch. The script launches one successor chat in the',
+    'Write the handoff first: it is final before the launch. Its "**Agreed delegation:**" and "**Next step:**" lines',
+    '(core/templates/handoff.md) go into the successor\'s prompt; --prompt adds text after them. --agent defaults',
+    'to the client of the calling chat. The script launches one successor chat in the',
     'current worktree, checks the receipt (a structured chat) and records the launch. It never retries: when the',
     `receipt is unclear, check \`orca agent list\` before anything else. Within ${GUARD_MINUTES} minutes of a launch for the`,
     'same project it refuses another one (--force overrides after you checked that no successor runs); send late',
@@ -62,7 +64,7 @@ function defaultProject(cwd) {
 }
 
 function parseArgs(argv) {
-  const options = { agent: 'claude', dryRun: false, force: false, json: false };
+  const options = { dryRun: false, force: false, json: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--dry-run') options.dryRun = true;
@@ -95,6 +97,43 @@ export function readReceipt(stdout) {
   return { ok: true, session: outcome.sessionId ?? null, parsed };
 }
 
+/** The text of a "- **Label:** ..." item of the handoff, with its indented continuation lines, or null. */
+export function handoffField(text, label) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.replace(/^[-*]\s+/, '').startsWith(`**${label}:**`));
+  if (start < 0) return null;
+  const parts = [lines[start].slice(lines[start].indexOf(`**${label}:**`) + label.length + 5)];
+  for (const line of lines.slice(start + 1)) {
+    if (!/^\s+\S/.test(line)) break;
+    parts.push(line);
+  }
+  const value = parts.map((part) => part.trim()).filter(Boolean).join(' ');
+  // An untouched template placeholder is not an answer.
+  return value && !/^<[^>]*>$/.test(value) ? value : null;
+}
+
+export function successorPrompt({ name, rel, delegation, next }) {
+  return [
+    `You are the new lead (orchestrator) for ${name}. Read and execute the handoff file ${rel} (in this checkout).`,
+    'You own the result: you plan, delegate and accept the work, and what the owner already agreed still holds.',
+    `Agreed delegation: ${delegation}`,
+    `Next step: ${next}`,
+  ].join('\n');
+}
+
+// Orca knows which client runs the calling chat. Environment markers do not: CODEX_HOME is set in Claude chats too.
+async function callerAgent(command, pre, cwd, env) {
+  const session = env.ORCA_AGENT_SESSION_ID;
+  if (!session) return null;
+  const run = await runOrca(command, [...pre, 'agent', 'show', session, '--json'], cwd, env);
+  try {
+    const { places } = JSON.parse(run.stdout).result;
+    return places.find((place) => place.orcaSessionId === session)?.agent ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function projectName(root) {
   try {
     return JSON.parse(await fs.readFile(path.join(root, 'harness', 'harness.json'), 'utf8')).project || path.basename(root);
@@ -118,6 +157,20 @@ export async function rollover(options, env = process.env, now = Date.now()) {
   if (!stat?.isFile()) throw new Error(`No handoff file at ${handoff}`);
   const rel = path.relative(project, handoff).split(path.sep).join('/');
 
+  const [command, ...pre] = orcaCommand(env);
+  const agent = options.agent || (await callerAgent(command, pre, project, env));
+  if (!agent) throw new Error('Cannot tell which client runs this chat: pass --agent <id> (claude, codex, ...). Nothing was launched');
+  if ((agent === 'codex' && /^claude-/.test(options.model)) || (agent === 'claude' && /^gpt-/.test(options.model))) {
+    throw new Error(`Model ${options.model} does not run in ${agent}: pass a matching --model or --agent. Nothing was launched`);
+  }
+  const text = await fs.readFile(handoff, 'utf8');
+  const delegation = handoffField(text, 'Agreed delegation');
+  const next = handoffField(text, 'Next step');
+  const missing = [!delegation && '"- **Agreed delegation:** ..."', !next && '"- **Next step:** ..."'].filter(Boolean);
+  if (missing.length) throw new Error(`Add to ${rel}: ${missing.join(' and ')} (keep the English label; "none" is a valid delegation). Nothing was launched`);
+  const base = successorPrompt({ name: await projectName(project), rel, delegation, next });
+  const prompt = options.prompt ? `${base}\n${options.prompt}` : base;
+
   const file = rolloverFile(env);
   const lock = await takeLock(file);
   if (!lock) {
@@ -130,13 +183,13 @@ export async function rollover(options, env = process.env, now = Date.now()) {
     };
   }
   try {
-    return await guardedRollover({ options, env, now, project, rel, file });
+    return await guardedRollover({ options, env, now, project, rel, file, agent, prompt, command, pre });
   } finally {
     await fs.unlink(lock).catch(() => {});
   }
 }
 
-async function guardedRollover({ options, env, now, project, rel, file }) {
+async function guardedRollover({ options, env, now, project, rel, file, agent, prompt, command, pre }) {
   const log = await readLog(file);
   const last = log.filter((entry) => sameRoot(entry.project, project)).sort((a, b) => b.at.localeCompare(a.at))[0];
   // The successor of that launch rolling over in turn is not a second successor: the guard holds only for others.
@@ -158,12 +211,9 @@ async function guardedRollover({ options, env, now, project, rel, file }) {
     }
   }
 
-  const name = await projectName(project);
-  const prompt = options.prompt || `You are the new lead for ${name}. Read and execute the handoff file ${rel} (in this checkout).`;
-  const args = ['agent', 'launch', '--agent', options.agent, '--model', options.model];
+  const args = ['agent', 'launch', '--agent', agent, '--model', options.model];
   if (options.effort) args.push('--effort', options.effort);
   args.push('--worktree', 'current', '--surface', 'chat', '--prompt', prompt, '--json');
-  const [command, ...pre] = orcaCommand(env);
   if (options.dryRun) return { status: 0, message: `Would run: ${[command, ...pre, ...args].join(' ')}` };
 
   // Reserve the launch in the log before calling Orca: when the guard state cannot be persisted, nothing is launched.
@@ -177,7 +227,7 @@ async function guardedRollover({ options, env, now, project, rel, file }) {
     };
   }
 
-  const run = await runLaunch(command, [...pre, ...args], project, env);
+  const run = await runOrca(command, [...pre, ...args], project, env);
   if (run.error?.code === 'ENOENT') {
     // The CLI never started: release the reservation so a retry is possible.
     await writeLog(file, log.slice(-50)).catch(() => {});
@@ -219,15 +269,23 @@ async function guardedRollover({ options, env, now, project, rel, file }) {
   };
 }
 
-function runLaunch(command, args, cwd, env) {
+function runOrca(command, args, cwd, env) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env, timeout: 120_000 });
+    const child = spawn(command, args, { cwd, env });
+    // Not spawn's own `timeout`: its timer survives a failed start and keeps the process alive for two minutes.
+    const timer = setTimeout(() => child.kill(), 120_000);
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
     child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
-    child.on('error', (error) => resolve({ error, stdout, stderr }));
-    child.on('close', () => resolve({ stdout, stderr }));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ error, stdout, stderr });
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      resolve({ stdout, stderr });
+    });
   });
 }
 
