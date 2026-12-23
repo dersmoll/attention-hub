@@ -11,7 +11,7 @@ The harness lives in its own repository (the **source**) and is copied into each
 
 ## "Update the harness" — get updates into this project
 
-When the owner asks to update the harness or get updates from the repository. Without such a request, projects update once a week at the review in `registry/ROUTING.md`; the harness also releases a version at most once a week, except for a fix that blocks work.
+When the owner asks to update the harness or get updates from the repository. Without such a request, projects update once a week at the review in `registry/EXPERIMENTS.md`; the harness also releases a version at most once a week, except for a fix that blocks work.
 
 1. Make sure the project working tree is clean and on an up-to-date default branch. Return local knowledge first if there is any (next section), so nothing waits in the project longer than needed.
 2. Update the source clone as above.

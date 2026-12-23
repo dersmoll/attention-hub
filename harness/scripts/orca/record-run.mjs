@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync, readFileSync, readdirSync, renameSync, statSync } from "node:fs";
 import os from "node:os";
@@ -10,13 +10,14 @@ import { accountAliases } from "../../registry/schema.mjs";
 // Orca does not write (core/PLAN_FORMAT.md, "Run journal"). It runs each Orca command once and never retries.
 const usage = "Usage from Orca:\n" +
     "  record-run.mjs [--role executor|reviewer|consult] [--mcp none|per-client|explicit [--mcp-servers a,b]] [--no-plan] " +
-    "[--class <task-class>] [--tier cheap|main|premium] [--reason <text>] [--ab primary|candidate] [--account <alias>] " +
+    "[--class <task-class>] [--tier cheap|main|premium] [--reason <text>] [--ab primary|candidate] [--account <alias>] [--quota-override <why>] " +
     "<plan-root> <task-id> <machine> <agent> <model-or-unknown> -- <orca orchestration worker-start args>\n" +
     "  record-run.mjs follow-up <plan-root> <task-id> <run-id> -- <orca orchestration send args>\n" +
     "  record-run.mjs finish <plan-root> <task-id> <run-id> [-- <--environment|--pairing-code value>]\n" +
     "  record-run.mjs sweep <plan-root> [-- --run <orca-run>]... [--environment <env>] [--since <iso-time>]\n" +
     "      (finish for every open run; start and follow-up do it first; also lists Orca dispatches without a journal record)\n" +
-    "A start needs --effort, --class and --tier (also with --terminal), and --reason for an Opus or Astra model.";
+    "A start needs --effort, --class and --tier (also with --terminal), and --reason for an Opus or Astra model. A cheap-tier reviewer is\n" +
+    "refused unless it is the --ab candidate; so is a Codex start on an exhausted account without --quota-override.";
 
 // The options the script reads or adds must appear at most once and as "--name value", so what it checks
 // is what Orca receives; anything else is refused before Orca is called.
@@ -159,12 +160,12 @@ export function parseServers(value) {
 }
 
 const TIERS = ["cheap", "main", "premium"];
-// A/B arm of a run on a real task (registry/ROUTING.md, "Trying candidates on real tasks").
+// A/B arm of a run on a real task (registry/EXPERIMENTS.md, "Trying candidates on real tasks").
 const AB_ARMS = ["primary", "candidate"];
 
 // The model line of a start: effort, class and tier are always given, a costly model always has a reason
 // (optional otherwise, stored when given). Checked before Orca is called; stored in run.json as "choice".
-function modelLine({ startArgs, model, taskClass, tier, reason, ab = null }) {
+function modelLine({ startArgs, model, role, taskClass, tier, reason, ab = null }) {
     const effort = option(startArgs, "--effort") ?? null;
     const chosen = option(startArgs, "--model") ?? (model === "unknown" ? null : model);
     const why = String(reason ?? "").trim() || null;
@@ -176,18 +177,67 @@ function modelLine({ startArgs, model, taskClass, tier, reason, ab = null }) {
     if (chosen && /opus|astra/i.test(chosen) && !why) missing.push(`--reason "<why ${chosen}>" (Opus and Astra need one)`);
     if (missing.length) throw new Error(`Model line incomplete, missing: ${missing.join("; ")}. Nothing was started.`);
     if (ab !== null && !AB_ARMS.includes(ab)) throw new Error(`--ab must be one of ${AB_ARMS.join(", ")}; nothing was started`);
+    // Cheap models miss most defects (registry/ROUTING.md); as a candidate they only shadow the primary reviewer.
+    if (role === "reviewer" && tier === "cheap" && ab !== "candidate") {
+        throw new Error("A cheap-tier model does not review: use --tier main, or --ab candidate for a shadow review next to the primary. Nothing was started.");
+    }
     return { class: taskClass.trim(), tier, model: chosen, effort, reason: why, ...(ab ? { ab } : {}) };
 }
 
+// Reads the Codex quota with the watcher of the harness source, which projects do not have a copy of.
+export function readQuota(env = process.env) {
+    const candidates = [fileURLToPath(new URL("../watch.mjs", import.meta.url))];
+    try {
+        const home = env.AGENT_HARNESS_HOME || path.join(os.homedir(), ".agent-harness");
+        candidates.push(path.join(JSON.parse(readFileSync(path.join(home, "source.json"), "utf8")).path, "scripts", "watch.mjs"));
+    } catch { /* no registered source: the caller warns */ }
+    const script = candidates.find(file => existsSync(file));
+    if (!script) throw new Error("no harness source on this machine");
+    // An Orca chat points these at its own account; without them "default" is the system home, as Orca means it.
+    const { CODEX_HOME, ...plain } = env;
+    // One hung account may take 20 s before the watcher goes on to the next.
+    const out = spawnSync(process.execPath, [script, "--json", "--active-hours", "0", "--no-network"],
+        { encoding: "utf8", timeout: 60000, windowsHide: true, env: plain, maxBuffer: 16 * 1024 * 1024 });
+    if (out.status !== 0) throw new Error(String(out.error?.message ?? out.stderr ?? "watch.mjs failed").trim().split("\n")[0]);
+    return JSON.parse(out.stdout).quotas;
+}
+
+// A run that hits the limit stops without a report, so an account at the "stop" level of registry/watch.json is
+// refused. The check never blocks on a reading it could not make: it warns. The Claude quota is not requested (the owner
+// turned that off: it is an unofficial use of the token), so a Claude start only gets a reminder. Luna is what "stop" still allows on Codex.
+export function checkQuota({ agent, model, account, accountId = null, override = null, read, warn = console.error }) {
+    const client = String(agent).toLowerCase().replace(/^claude-code$/, "claude");
+    if (!read) return;
+    if (client === "claude") return warn("note: the Claude quota is not read by a script; check /usage in the client before a long run");
+    if (client !== "codex" || /luna/i.test(model ?? "")) return;
+    let found = null;
+    let problem = "no reading for this account";
+    try {
+        const readings = read().filter(quota => quota.client === client);
+        // The watcher lists the homes of an account: "orca:<first 8 of the Orca account id>" or "default". The plan name
+        // (team, plus) is the fallback.
+        const home = accountId === "system" ? "default" : accountId ? `orca:${accountId.slice(0, 8)}` : null;
+        found = readings.find(quota => home && quota.homes?.includes(home)) ?? readings.find(quota => `${client}-${quota.account}` === account);
+        if (found && (found.error || found.level === "unknown")) [problem, found] = [found.error ?? problem, null];
+    } catch (error) { problem = error.message; }
+    if (!found) return warn(`warning: quota of ${account ?? client} not checked: ${problem}`);
+    if (found.level !== "stop") return;
+    const used = `${client} ${found.account}: 5 h ${found.windows?.five_hour?.used ?? "?"}%, week ${found.windows?.week?.used ?? "?"}%`;
+    if (override) return warn(`warning: started on an exhausted account (${used}): ${override}`);
+    throw new Error(`Quota is at the stop level (${used}). Take another account or a reserve of the same tier, wait for the reset, or pass --quota-override "<why>". Nothing was started.`);
+}
+
 export function startRun({ root, taskId, machine, agent, model, role = "executor", mcp = "per-client", mcpServers = null, plan = true,
-    taskClass = null, tier = null, reason = null, ab = null, account = null, startArgs, orca, env = process.env, now = Date.now, readCodexMcp }) {
+    taskClass = null, tier = null, reason = null, ab = null, account = null, quotaOverride = null, quota = null, startArgs, orca, env = process.env, now = Date.now, readCodexMcp }) {
     if (!ROLE_STATES[role] || !["none", "per-client", "explicit"].includes(mcp) || !root || !taskId || !machine ||
         !agent || !model || !startArgs?.length) throw new Error(usage);
     const parent = orcaParent(env);
     const profileId = journalProfile(env);
     if (plan) checkPlanTask(root, taskId, role, machine, env);
     checkOptions(startArgs);
-    const choice = modelLine({ startArgs, model, taskClass, tier, reason, ab });
+    const choice = modelLine({ startArgs, model, role, taskClass, tier, reason, ab });
+    if (quotaOverride !== null && !String(quotaOverride).trim()) throw new Error("--quota-override needs a reason; nothing was started");
+    if (quotaOverride) choice.quota_override = quotaOverride.trim();
     const asked = option(startArgs, "--agent") ?? agent;
     if (account !== null) checkAccount(account, asked);
     // Orca takes no --effort with --terminal: it is recorded only.
@@ -203,6 +253,11 @@ export function startRun({ root, taskId, machine, agent, model, role = "executor
     if ((mcp === "explicit") !== Boolean(mcpServers)) {
         throw new Error("--mcp explicit needs --mcp-servers <a,b> and --mcp-servers is only for --mcp explicit; nothing was started");
     }
+    if (quota && route.same[1] === "local") {
+        const accountId = activeAccountId({ orca, agent: asked });
+        const known = accountOf({ agent: asked, machine_alias: machine, orca: { account_id: accountId, account } }).account;
+        checkQuota({ agent: asked, model: choice.model, account: known, accountId, override: choice.quota_override, read: quota });
+    } else if (quota) console.error("warning: quota not checked: the worker runs on another machine, read it there");
     warnSkipped(sweep({ root, orca, env }));
     let receipt;
     try {
@@ -784,6 +839,7 @@ function dispatch(argv, separator) {
     let reason = null;
     let ab = null;
     let account = null;
+    let quotaOverride = null;
     let mcp = "per-client";
     let mcpServers = null;
     let plan = true;
@@ -800,12 +856,13 @@ function dispatch(argv, separator) {
             if (account !== null) throw new Error("Pass --account once; nothing was started");
             account = head.shift() ?? "";
         }
+        else if (flag === "--quota-override") quotaOverride = head.shift() ?? "";
         else if (flag === "--no-plan") plan = false;
         else throw new Error(usage);
     }
     const [root, taskId, machine, agent, model, ...extra] = head;
     if (extra.length) throw new Error(usage);
-    return startRun({ root, taskId, machine, agent, model, role, mcp, mcpServers, plan, taskClass, tier, reason, ab, account, startArgs: tail, orca: runOrca });
+    return startRun({ root, taskId, machine, agent, model, role, mcp, mcpServers, plan, taskClass, tier, reason, ab, account, quotaOverride, quota: readQuota, startArgs: tail, orca: runOrca });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

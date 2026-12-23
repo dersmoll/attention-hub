@@ -7,7 +7,7 @@ Snapshot copied into each project by `install`. A recommendation needs at least 
 Configurations are compared only within a tier; primary and reserve of one row belong to the same tier. When to switch tiers or subscriptions: [ROUTING.md](ROUTING.md).
 
 - **premium** — important decisions, stage planning, validation, hard reviews of one change; chosen per run, never as a class default; burns limits fast: Codex · GPT-6.3 Astra Medium, Devin · Claude Fable 5.2, Devin · Gemini 4 Neon/Argon.
-- **main** — everyday work: Claude Code · Opus 5.5 Medium (owner default), Codex · GPT-6.2 Sol Medium, Claude Code · Sonnet 5.5 Medium (separate Claude limit).
+- **main** — everyday work: Claude Code · Opus 5.6 Medium (owner default), Codex · GPT-6.2 Sol Medium, Claude Code · Sonnet 5.6 Medium (separate Claude limit). Rows below that name Opus or Sonnet 5.5 are evidence from 5.5 runs: start 5.6 in their place and record the run.
 - **cheap** — bounded edits and subagents: Claude Code · Haiku 5.5, Codex · GPT-6 Luna, Devin · SWE-2.1 / SWE-2 / SWE-2 Flash / DeepSeek V4.1 Flash / GLM 5.3 Flash / Nemotron 3.5 Super.
 
 | Class | Tier | Primary | Reserve | Sample | Basis |

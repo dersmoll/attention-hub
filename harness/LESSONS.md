@@ -396,4 +396,4 @@ Claude Code · Fable 5.2 на підписці власника вимагає �
 
 **Observation.** Git Bash rewrote URL path arguments; `orca screenshot --page` captured the active tab; long awaited promises in `orca eval` hung; Orca's browser tabs lost HTTP authentication and site logins after a restart, and a staging session found its tab at 401.
 
-**Apply.** [Orca adapter](adapters/orca.md#windows-and-browser-notes).
+**Apply.** [Orca adapter](scripts/orca/README.md#windows-and-browser-notes).

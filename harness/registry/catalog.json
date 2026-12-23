@@ -31,12 +31,12 @@
       "no_mcp": "claude -p --strict-mcp-config",
       "read_only": "--allowedTools Read Grep Glob --disallowedTools Bash Write Edit WebFetch WebSearch",
       "quota": {
-        "how": "client status line (/usage) or the usage watcher (scripts/watch.mjs)",
+        "how": "client status line (/usage)",
         "verified": false
       },
       "configs": [
         {
-          "model": "claude-opus-5-5",
+          "model": "claude-opus-5-6",
           "efforts": [
             "low",
             "medium",
@@ -58,6 +58,8 @@
       ],
       "context": {
         "windows": {
+          "claude-opus-5-6": 1000000,
+          "claude-sonnet-5-6": 1000000,
           "claude-opus-5-5": 1000000,
           "claude-sonnet-5-5": 1000000
         },
@@ -278,11 +280,11 @@
           "roles": []
         },
         {
-          "model": "claude-sonnet-5-5-medium",
+          "model": "claude-sonnet-5-6-medium",
           "tariff": {
             "value": "$2/M in, $0.1/M cached, $10/M out",
             "source": "devin models; https://docs.devin.ai/desktop/models",
-            "date": "2026-12-19",
+            "date": "2026-12-23",
             "note": "Devin-hosted Sonnet; no Devin runs"
           },
           "roles": []
@@ -338,11 +340,11 @@
           "note": "No promo. In Claude Code Fable 5.2 needs paid credits; available through Devin."
         },
         {
-          "name": "Claude Sonnet 5.5",
+          "name": "Claude Sonnet 5.6",
           "tariff": {
             "value": "$2/$10, cached $0.1",
             "source": "devin models (CLI 3000.17.20); https://docs.devin.ai/desktop/models",
-            "date": "2026-12-19"
+            "date": "2026-12-23"
           },
           "note": "Devin-hosted; no Devin runs."
         },

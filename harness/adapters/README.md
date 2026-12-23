@@ -13,6 +13,8 @@ Check the signs in this order. The first match wins. Without a match, use `subag
 
 Only the adapters chosen at install are present in a project. If the environment is detected but its adapter is not installed, say so and stop delegating; do not improvise.
 
+The adapter covers delegated work in separate sessions. The client's own subagents that a lead may use without approval ([core](../core/README.md#handing-over-a-task)) are called with the client's tool in any environment and need no run record.
+
 ## Actions
 
 | Action | Required | Meaning | If the environment lacks it |
